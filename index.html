@@ -1,0 +1,2459 @@
+<!DOCTYPE html>
+<html lang="si" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BIODAYS — A/L Biology Spaced Repetition</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Sans+Sinhala:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-base: #000000;
+      --text-main: #ecfdf5;
+      --card-bg: rgba(5, 22, 12, 0.78);
+      --card-border: rgba(22, 163, 74, 0.3);
+      --accent: #16a34a;
+    }
+    html.light {
+      --bg-base: #f0fdf4;
+      --text-main: #052e16;
+      --card-bg: rgba(255, 255, 255, 0.9);
+      --card-border: rgba(22, 163, 74, 0.35);
+    }
+    body {
+      background-color: var(--bg-base);
+      background-image:
+        linear-gradient(rgba(2, 12, 8, 0.58), rgba(2, 12, 8, 0.68)),
+        url('./wallpaper.jpg');
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      background-attachment: fixed;
+      color: var(--text-main);
+      font-family: 'Inter', 'Noto Sans Sinhala', sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+    html.light body {
+      background-image:
+        linear-gradient(rgba(240, 253, 244, 0.84), rgba(240, 253, 244, 0.88)),
+        url('./wallpaper.jpg');
+    }
+    .glass-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      backdrop-filter: blur(12px);
+    }
+    input[type="date"] {
+      color-scheme: dark;
+    }
+    html.light input[type="date"] {
+      color-scheme: light;
+    }
+    input[type="date"]::-webkit-calendar-picker-indicator {
+      filter: invert(0.92) brightness(1.1);
+      cursor: pointer;
+    }
+    html.light input[type="date"]::-webkit-calendar-picker-indicator {
+      filter: none;
+    }
+
+    /* Intro Overlay */
+    #introOverlay {
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(ellipse at 30% 35%, rgba(56, 189, 248, 0.22) 0%, transparent 50%),
+        radial-gradient(ellipse at 70% 65%, rgba(30, 58, 138, 0.35) 0%, transparent 55%),
+        radial-gradient(ellipse at 50% 50%, #091736 0%, #020617 75%, #000000 100%);
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      transition: opacity 0.8s ease, visibility 0.8s ease;
+    }
+    #introOverlay.hidden-intro {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    #liveSpaceCanvas, #introCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    #liveSpaceCanvas { z-index: 0; }
+    #introCanvas { z-index: 1; }
+    #introVideo {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      z-index: 2;
+      pointer-events: none;
+      transform: translate3d(0, 0, 0);
+      backface-visibility: hidden;
+      transition: opacity 0.6s ease;
+    }
+    .intro-planet {
+      position: absolute;
+      width: min(36vw, 270px);
+      height: min(36vw, 270px);
+      border-radius: 50%;
+      object-fit: cover;
+      z-index: 3;
+      pointer-events: none;
+      will-change: transform, opacity;
+      transition: filter 0.3s ease;
+    }
+    #planetLeft {
+      filter: brightness(0.86) contrast(1.06);
+      box-shadow: inset -14px -12px 32px rgba(0, 0, 0, 0.58), 0 0 22px rgba(56, 189, 248, 0.18);
+    }
+    #planetRight {
+      filter: brightness(0.84) contrast(1.08);
+      box-shadow: inset 14px 12px 32px rgba(0, 0, 0, 0.62), 0 0 20px rgba(148, 163, 184, 0.16);
+    }
+    #introReveal {
+      position: relative;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.75rem;
+      opacity: 0;
+      transform: scale(0.88);
+      transition: opacity 0.8s ease, transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+      pointer-events: none;
+    }
+    #introReveal.show {
+      opacity: 1;
+      transform: scale(1);
+    }
+    @keyframes shakeScreen {
+      0%, 100% { transform: translate(0, 0); }
+      20% { transform: translate(-8px, 6px); }
+      40% { transform: translate(8px, -6px); }
+      60% { transform: translate(-6px, -4px); }
+      80% { transform: translate(6px, 4px); }
+    }
+    .shake-active { animation: shakeScreen 0.45s ease-in-out; }
+    @keyframes floatLogo {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-10px); }
+    }
+    .float-logo { animation: floatLogo 8s ease-in-out infinite; }
+    .nav-btn {
+      padding: 0.45rem 0.9rem;
+      border-radius: 0.85rem;
+      font-size: 0.75rem;
+      font-weight: 700;
+      border: 1px solid rgba(22, 163, 74, 0.45);
+      background: rgba(5, 22, 12, 0.85);
+      color: #4ade80;
+      transition: all 0.2s ease;
+    }
+    .nav-btn:hover { background: #14532d; color: #ffffff; }
+    .countdown-pill {
+      background: rgba(5, 46, 22, 0.75);
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      box-shadow: 0 0 14px rgba(22, 163, 74, 0.25);
+    }
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateX(16px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+    .toast-enter { animation: toastIn 0.25s ease-out; }
+  </style>
+</head>
+<body>
+  <!-- Intro Overlay -->
+<div id="introOverlay" class="fixed inset-0 z-[9999] bg-black flex items-center justify-center overflow-hidden transition-opacity duration-500">
+  <!-- Full-screen Intro Video -->
+  <video
+    id="introVideo"
+    src="./Untitled design.mp4"
+    playsinline
+    preload="auto"
+    muted
+    class="w-full h-full object-contain"
+  ></video>
+
+  <!-- Synced Intro Audio -->
+  <audio id="introAudio" src="./Untitled design.mp3" preload="auto"></audio>
+
+  <!-- Centered Play Intro button (shown if browser blocks autoplay with sound) -->
+  <button
+    id="introPlayBtn"
+    type="button"
+    onclick="startIntroPlayback()"
+    class="hidden absolute z-20 px-7 py-3.5 rounded-full bg-emerald-500/90 hover:bg-emerald-400 text-slate-950 font-bold text-base sm:text-lg shadow-2xl border border-emerald-200/50 backdrop-blur-md transition transform hover:scale-105 active:scale-95"
+  >
+    ▶ Play Intro
+  </button>
+
+  <!-- Bottom-right Replay & Skip Controls -->
+  <div class="absolute bottom-5 right-5 z-20 flex items-center gap-3">
+    <button
+      id="introReplayBtn"
+      type="button"
+      onclick="startIntroPlayback()"
+      class="px-4 py-2 rounded-full bg-slate-900/75 hover:bg-slate-800/90 text-white text-sm font-medium border border-white/20 backdrop-blur-md shadow-lg transition"
+    >
+      ↻ Replay
+    </button>
+    <button
+      id="introSkipBtn"
+      type="button"
+      onclick="dismissIntro()"
+      class="px-4 py-2 rounded-full bg-white/15 hover:bg-white/25 text-white text-sm font-semibold border border-white/30 backdrop-blur-md shadow-lg transition"
+    >
+      Skip →
+    </button>
+  </div>
+</div>
+
+  <!-- Toast Notifications -->
+  <div id="toastContainer" class="fixed top-20 right-4 z-[90] flex flex-col gap-2 max-w-xs"></div>
+
+  <!-- Top Navigation Bar -->
+  <header class="sticky top-0 z-40 glass-card border-x-0 border-t-0">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3.5">
+        <img src="./battele world logo.png" alt="Logo" class="w-12 h-12 sm:w-14 sm:h-14 object-contain float-logo drop-shadow-[0_0_16px_rgba(34,197,94,0.75)]" onerror="this.style.display='none'" />
+        <img src="./biodays new words.png" alt="BIODAYS" class="h-14 sm:h-16 w-auto object-contain drop-shadow-[0_0_14px_rgba(22,163,74,0.45)]" onerror="this.outerHTML='<span class=\'text-3xl sm:text-4xl font-black tracking-widest text-[#22c55e]\'>BIODAYS</span>'" />
+      </div>
+      <div class="flex flex-wrap items-center gap-2 sm:gap-2.5">
+        <div class="countdown-pill flex items-center gap-2 px-3 py-1.5 rounded-2xl text-[11px] font-bold">
+          <span class="w-2 h-2 rounded-full bg-[#4ade80] animate-pulse"></span>
+          <span data-i18n="countdownLabel" class="text-emerald-200/90">2027 A/L:</span>
+          <div class="flex items-center gap-1 font-mono text-white">
+            <span class="flex flex-col items-center justify-center w-8 h-8 rounded-full bg-black/50 border border-[#22c55e]/40 leading-none">
+              <span id="cdDays" class="text-[10px] font-extrabold">000</span>
+              <span class="text-[7px] text-[#4ade80]">D</span>
+            </span>
+            <span class="flex flex-col items-center justify-center w-8 h-8 rounded-full bg-black/50 border border-[#22c55e]/40 leading-none">
+              <span id="cdHours" class="text-[10px] font-extrabold">00</span>
+              <span class="text-[7px] text-[#4ade80]">H</span>
+            </span>
+            <span class="flex flex-col items-center justify-center w-8 h-8 rounded-full bg-black/50 border border-[#22c55e]/40 leading-none">
+              <span id="cdMins" class="text-[10px] font-extrabold">00</span>
+              <span class="text-[7px] text-[#4ade80]">M</span>
+            </span>
+            <span class="flex flex-col items-center justify-center w-8 h-8 rounded-full bg-black/50 border border-[#22c55e]/40 leading-none">
+              <span id="cdSecs" class="text-[10px] font-extrabold">00</span>
+              <span class="text-[7px] text-[#4ade80]">S</span>
+            </span>
+          </div>
+        </div>
+        <button id="themeBtn" type="button" onclick="toggleTheme()" class="nav-btn">Dark</button>
+        <button id="langBtn" type="button" onclick="toggleLanguage()" class="nav-btn">සිංහල</button>
+        <button type="button" onclick="triggerIntro(true)" data-i18n="introBtn" class="nav-btn">Intro</button>
+        <button type="button" onclick="openAdminModal()" aria-label="Admin" title="Admin" class="w-11 h-11 rounded-full overflow-hidden border-2 border-[#22c55e]/75 shadow-[0_0_14px_rgba(34,197,94,0.45)] hover:scale-105 hover:border-[#4ade80] transition shrink-0 bg-black p-0 flex items-center justify-center focus:outline-none">
+          <img src="./doctor_doom_perfect_circle.jpg" alt="Admin" class="w-full h-full object-cover" onerror="if(!this.dataset.f1){this.dataset.f1='1';this.classList.add('scale-[1.24]');this.src='./Doctor Doom - inspired  Sticker.jpg';}else if(!this.dataset.f2){this.dataset.f2='1';this.classList.remove('scale-[1.24]');this.src='./Doctordoomqiconbgrem.png';}else{this.onerror=null;this.outerHTML='<span class=\'text-lg\'>👑</span>';}" />
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-6xl mx-auto px-4 pt-8 pb-0">
+    <!-- PAGE 1: Landing & Auth -->
+    <section id="page1" class="grid lg:grid-cols-2 gap-8 items-center">
+      <div class="space-y-6">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#052e16] border border-[#16a34a]/40 text-xs font-bold text-[#4ade80]">
+          <span>🧬</span>
+          <span data-i18n="badgeText">G.C.E. A/L Biology</span>
+        </div>
+        <div class="flex items-center gap-4 sm:gap-5">
+          <img src="./battele world logo.png" alt="Battle World Logo" class="w-20 h-20 sm:w-28 sm:h-28 object-contain float-logo drop-shadow-[0_0_24px_rgba(34,197,94,0.8)] shrink-0" onerror="this.style.display='none'" />
+          <h1 class="text-4xl sm:text-5xl font-black tracking-tight leading-tight">
+            <img src="./biodays new words.png" alt="BIODAYS" class="max-w-[240px] sm:max-w-[320px] w-full object-contain" onerror="this.outerHTML='<span class=\'text-[#16a34a] tracking-widest\'>BIODAYS</span>'" />
+          </h1>
+        </div>
+        <p data-i18n="heroDesc" class="text-sm sm:text-base opacity-80 leading-relaxed">
+          Type any Biology topic you study on Day 01. BIODAYS automatically schedules your spaced repetition revisions (Day 02, +3d, +6d, +1m, +3m), tracks paper marks, daily tasks, stars, and monthly rankings.
+        </p>
+        <div class="grid sm:grid-cols-3 gap-3">
+          <div class="glass-card p-4 rounded-2xl">
+            <div data-i18n="feat1Title" class="font-bold text-sm text-[#4ade80]">Auto Spaced Days</div>
+            <div data-i18n="feat1Desc" class="text-xs opacity-70 mt-1">Day 1 → +1d → +3d → +6d → +1m → +3m reminders.</div>
+          </div>
+          <div class="glass-card p-4 rounded-2xl">
+            <div data-i18n="feat2Title" class="font-bold text-sm text-[#4ade80]">Paper Marks Line</div>
+            <div data-i18n="feat2Desc" class="text-xs opacity-70 mt-1">Admin-updated paper scores plotted per student.</div>
+          </div>
+          <div class="glass-card p-4 rounded-2xl">
+            <div data-i18n="feat3Title" class="font-bold text-sm text-[#4ade80]">Tasks & Leaderboard</div>
+            <div data-i18n="feat3Desc" class="text-xs opacity-70 mt-1">Earn stars for daily tasks and top the month.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Auth Card -->
+      <div class="glass-card p-6 rounded-3xl space-y-5">
+        <div class="flex gap-2 p-1 rounded-xl bg-black/50 border border-[#16a34a]/25">
+          <button id="tabSignin" type="button" onclick="switchAuthTab('signin')" data-i18n="signInTab" class="flex-1 py-2 rounded-lg text-xs font-bold transition bg-[#16a34a] text-black">Sign In</button>
+          <button id="tabSignup" type="button" onclick="switchAuthTab('signup')" data-i18n="signUpTab" class="flex-1 py-2 rounded-lg text-xs font-bold transition text-[#4ade80]">Sign Up (Approval)</button>
+        </div>
+
+        <form id="signinForm" onsubmit="handleSignIn(event)" class="space-y-4">
+          <div>
+            <label data-i18n="emailLabel" class="block text-xs font-semibold mb-1 opacity-80">Email</label>
+            <input id="loginEmail" type="email" required placeholder="student@biodays.lk" class="w-full px-4 py-2.5 rounded-xl bg-black/60 border border-[#16a34a]/30 text-sm focus:outline-none focus:border-[#16a34a]" />
+          </div>
+          <div>
+            <label data-i18n="passwordLabel" class="block text-xs font-semibold mb-1 opacity-80">Password</label>
+            <input id="loginPassword" type="password" required placeholder="••••••" class="w-full px-4 py-2.5 rounded-xl bg-black/60 border border-[#16a34a]/30 text-sm focus:outline-none focus:border-[#16a34a]" />
+          </div>
+          <button type="submit" data-i18n="enterWorkspace" class="w-full py-3 rounded-xl bg-[#16a34a] text-black font-bold text-sm hover:bg-[#22c55e] transition">Enter Workspace</button>
+        </form>
+
+        <form id="signupForm" onsubmit="handleSignUp(event)" class="hidden space-y-4">
+          <div>
+            <label data-i18n="fullNameLabel" class="block text-xs font-semibold mb-1 opacity-80">Full Name</label>
+            <input id="regName" type="text" required class="w-full px-4 py-2.5 rounded-xl bg-black/60 border border-[#16a34a]/30 text-sm focus:outline-none focus:border-[#16a34a]" />
+          </div>
+          <div>
+            <label data-i18n="emailLabel" class="block text-xs font-semibold mb-1 opacity-80">Email</label>
+            <input id="regEmail" type="email" required class="w-full px-4 py-2.5 rounded-xl bg-black/60 border border-[#16a34a]/30 text-sm focus:outline-none focus:border-[#16a34a]" />
+          </div>
+          <div>
+            <label data-i18n="passwordLabel" class="block text-xs font-semibold mb-1 opacity-80">Password</label>
+            <input id="regPassword" type="password" required class="w-full px-4 py-2.5 rounded-xl bg-black/60 border border-[#16a34a]/30 text-sm focus:outline-none focus:border-[#16a34a]" />
+          </div>
+          <div class="grid sm:grid-cols-2 gap-3">
+            <div>
+              <label data-i18n="schoolLabel" class="block text-xs font-semibold mb-1 opacity-80">School</label>
+              <input id="regSchool" type="text" required placeholder="e.g., Taxila Central College" class="w-full px-4 py-2.5 rounded-xl bg-black/60 border border-[#16a34a]/30 text-sm focus:outline-none focus:border-[#16a34a]" />
+            </div>
+            <div>
+              <label data-i18n="districtLabel" class="block text-xs font-semibold mb-1 opacity-80">District</label>
+              <select id="regDistrict" required class="w-full px-4 py-2.5 rounded-xl bg-black/60 border border-[#16a34a]/30 text-sm focus:outline-none focus:border-[#16a34a]">
+                <option value="">Select District</option>
+                <option value="Ampara">Ampara</option><option value="Anuradhapura">Anuradhapura</option><option value="Badulla">Badulla</option>
+                <option value="Batticaloa">Batticaloa</option><option value="Colombo">Colombo</option><option value="Galle">Galle</option>
+                <option value="Gampaha">Gampaha</option><option value="Hambantota">Hambantota</option><option value="Jaffna">Jaffna</option>
+                <option value="Kalutara">Kalutara</option><option value="Kandy">Kandy</option><option value="Kegalle">Kegalle</option>
+                <option value="Kilinochchi">Kilinochchi</option><option value="Kurunegala">Kurunegala</option><option value="Mannar">Mannar</option>
+                <option value="Matale">Matale</option><option value="Matara">Matara</option><option value="Monaragala">Monaragala</option>
+                <option value="Mullaitivu">Mullaitivu</option><option value="Nuwara Eliya">Nuwara Eliya</option><option value="Polonnaruwa">Polonnaruwa</option>
+                <option value="Puttalam">Puttalam</option><option value="Ratnapura">Ratnapura</option><option value="Trincomalee">Trincomalee</option>
+                <option value="Vavuniya">Vavuniya</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label data-i18n="whatsappLabel" class="block text-xs font-semibold mb-1 opacity-80">WhatsApp Number</label>
+            <input id="regWhatsapp" type="tel" required placeholder="e.g., 077 123 4567" class="w-full px-4 py-2.5 rounded-xl bg-black/60 border border-[#16a34a]/30 text-sm focus:outline-none focus:border-[#16a34a]" />
+          </div>
+          <div>
+            <label data-i18n="chooseAvatar" class="block text-xs font-semibold mb-2 opacity-80">Choose Student Profile Avatar</label>
+            <div id="signupAvatarPicker" class="grid grid-cols-5 sm:grid-cols-6 gap-2"></div>
+            <label class="mt-2 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#052e16] border border-[#16a34a]/40 text-xs font-semibold text-[#4ade80] cursor-pointer hover:bg-[#14532d] transition">
+              <span data-i18n="uploadDeviceBtn">📷 Upload from your device</span>
+              <input type="file" accept="image/*" onchange="handleSignupAvatarUpload(event)" class="hidden" />
+            </label>
+          </div>
+          <button type="submit" data-i18n="submitApproval" class="w-full py-3 rounded-xl bg-[#16a34a] text-black font-bold text-sm hover:bg-[#22c55e] transition">Request Admin Approval</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- PAGE 2: Student Dashboard -->
+    <section id="page2" class="hidden space-y-6">
+      <!-- Profile Header -->
+      <div class="glass-card p-5 rounded-3xl grid lg:grid-cols-3 gap-5 items-start">
+        <div class="lg:col-span-2 flex flex-col gap-2">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span id="profileNameAvatar" class="w-11 h-11 rounded-full border-2 border-[#4ade80]/80 overflow-hidden bg-black shrink-0 inline-flex items-center justify-center shadow-[0_0_12px_rgba(74,222,128,0.35)]"></span>
+            <h2 id="profileName" class="text-xl font-black"></h2>
+            <span id="profileStarsBadge" class="px-2.5 py-0.5 rounded-full bg-[#052e16] border border-[#16a34a]/40 text-xs font-bold text-[#4ade80]">⭐ 0</span>
+            <span id="profileRankBadge" class="px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/50 text-xs font-bold text-amber-300">🏆 #--</span>
+          </div>
+          <div id="profileEmail" class="text-xs opacity-65"></div>
+          <div class="flex flex-wrap gap-2 pt-0.5 text-[11px] font-semibold">
+            <span id="profileSchoolBadge" class="px-2.5 py-1 rounded-lg bg-black/50 border border-[#16a34a]/25 text-emerald-100/90">🏫 -</span>
+            <span id="profileDistrictBadge" class="px-2.5 py-1 rounded-lg bg-black/50 border border-[#16a34a]/25 text-emerald-100/90">📍 -</span>
+            <span id="profileWhatsappBadge" class="px-2.5 py-1 rounded-lg bg-black/50 border border-[#16a34a]/25 text-emerald-100/90">📱 -</span>
+          </div>
+          <div class="flex flex-col items-start gap-2 pt-2">
+            <div id="profileAvatarPicker" class="flex flex-wrap gap-1.5"></div>
+            <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#052e16] border border-[#16a34a]/40 text-xs font-semibold text-[#4ade80] cursor-pointer hover:bg-[#14532d] transition">
+              <span data-i18n="uploadDeviceBtn">📷 Upload from your device</span>
+              <input type="file" accept="image/*" onchange="handleProfileAvatarUpload(event)" class="hidden" />
+            </label>
+          </div>
+        </div>
+        <div class="flex flex-col gap-3 lg:border-l lg:border-[#16a34a]/25 lg:pl-5 w-full">
+          <div class="space-y-1.5">
+            <label data-i18n="bioLabel" class="block text-[11px] font-bold text-[#4ade80] uppercase tracking-wide">✨ About Me / My Dreams</label>
+            <textarea id="profileBioInput" rows="2" placeholder="Write about yourself & your A/L dreams..." class="w-full px-3 py-2 rounded-xl bg-black/60 border border-[#16a34a]/30 text-xs focus:outline-none focus:border-[#16a34a] resize-none"></textarea>
+            <button type="button" onclick="saveStudentBio()" data-i18n="saveBioBtn" class="px-3 py-1.5 rounded-lg bg-[#16a34a] text-black text-[11px] font-bold hover:bg-[#22c55e] transition">Save Bio</button>
+            <p id="profileBioDisplay" class="hidden text-xs italic text-emerald-100/85 bg-black/40 border border-[#16a34a]/20 rounded-xl p-2.5"></p>
+          </div>
+          <div class="flex flex-wrap gap-2 pt-1">
+            <button id="notifToggleBtn" type="button" onclick="toggleBrowserNotifications()" data-i18n="enableNotifBtn" class="px-3.5 py-2 rounded-xl border border-[#16a34a]/40 text-xs font-bold text-[#4ade80] hover:bg-[#052e16] transition">🔔 Enable Reminders</button>
+            <button type="button" onclick="signOut()" data-i18n="signOutBtn" class="px-3.5 py-2 rounded-xl bg-red-500/15 border border-red-400/40 text-red-300 text-xs font-bold hover:bg-red-500/25 transition">Sign Out</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- SRS, Daily Tasks & Leaderboard -->
+      <div class="grid lg:grid-cols-2 gap-6">
+        <div class="glass-card p-5 rounded-3xl space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <h3 data-i18n="srsTitle" class="font-extrabold text-base text-[#4ade80]">Spaced Repetition Planner</h3>
+            <span class="text-[11px] opacity-65">Day 01 – Day 07</span>
+          </div>
+          <form id="srsForm" onsubmit="addTopicSchedule(event)" class="flex flex-wrap gap-2">
+            <input id="topicInput" type="text" required placeholder="e.g., Lipids / ලිපිඩ" class="flex-1 min-w-[160px] px-3 py-2 rounded-xl bg-black/60 border border-[#16a34a]/30 text-sm focus:outline-none focus:border-[#16a34a]" />
+            <input id="topicDate" type="date" required class="px-3 py-2 rounded-xl bg-black/60 border border-[#16a34a]/30 text-sm focus:outline-none focus:border-[#16a34a]" />
+            <button type="submit" data-i18n="addBtn" class="px-4 py-2 rounded-xl bg-[#16a34a] text-black font-bold text-xs hover:bg-[#22c55e] transition">Add</button>
+          </form>
+          <div id="scheduleList" class="space-y-2.5 max-h-72 overflow-y-auto pr-1"></div>
+
+          <div class="pt-3 border-t border-[#16a34a]/25 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <h4 data-i18n="tasksTitle" class="font-extrabold text-sm text-[#4ade80]">Daily Tasks (1 Task = 1 ⭐)</h4>
+              <button type="button" onclick="sendDailyTaskReminder()" data-i18n="remindBtn" class="px-2.5 py-1 rounded-lg bg-[#052e16] border border-[#16a34a]/40 text-[11px] font-bold text-[#4ade80] hover:bg-[#14532d] transition">Remind</button>
+            </div>
+            <div id="dailyTaskList" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
+            <button id="claimTasksBtn" type="button" onclick="submitTasksDone()" data-i18n="doneTasksBtn" class="w-full py-2.5 rounded-xl bg-[#16a34a] text-black font-bold text-xs hover:bg-[#22c55e] transition">Done & Claim Stars</button>
+          </div>
+        </div>
+
+        <div class="glass-card p-5 rounded-3xl space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <h3 data-i18n="leaderboardTitle" class="font-extrabold text-base text-[#4ade80]">Monthly Star Leaderboard</h3>
+            <span id="myRankPill" class="px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-[11px] font-bold text-amber-300">Your Rank: #--</span>
+          </div>
+          <div id="leaderboardPodium" class="flex items-end justify-center gap-2.5 sm:gap-4 pt-3 pb-1 px-1"></div>
+          <div id="leaderboardList" class="space-y-2 max-h-60 overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+
+      <!-- Paper Marks Chart Card -->
+      <div class="glass-card p-5 rounded-3xl space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 data-i18n="marksChartTitle" class="font-extrabold text-base text-[#4ade80]">Paper Marks Progress</h3>
+          <div class="flex items-center gap-3 text-xs">
+            <span>Latest: <strong id="statCurrent" class="font-mono text-[#4ade80]">--%</strong></span>
+            <span>Avg: <strong id="statAvg" class="font-mono text-emerald-200">--%</strong></span>
+            <span>Trend: <strong id="statTrend" class="font-mono">--</strong></span>
+          </div>
+        </div>
+        <div id="paperWarningBanner" class="hidden px-4 py-2.5 rounded-xl bg-red-950/80 border border-red-500/70 text-red-200 text-xs font-black flex items-center gap-2">
+          <span>🚨</span>
+          <span>Do your papers! You have more than 3 papers with 0 marks.</span>
+        </div>
+        <div class="h-64 w-full">
+          <canvas id="marksChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Calendar & Timetable -->
+      <div class="glass-card p-5 rounded-3xl space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 data-i18n="calendarTitle" class="font-extrabold text-base text-[#4ade80]">Personal Calendar & Class Timetable</h3>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="changeMonth(-1)" class="px-2.5 py-1 rounded-lg bg-black/50 border border-[#16a34a]/30 text-xs font-bold">←</button>
+            <span id="calendarMonthLabel" class="text-xs font-bold min-w-[120px] text-center"></span>
+            <button type="button" onclick="changeMonth(1)" class="px-2.5 py-1 rounded-lg bg-black/50 border border-[#16a34a]/30 text-xs font-bold">→</button>
+          </div>
+        </div>
+        <div id="calendarGrid" class="grid grid-cols-7 gap-1.5"></div>
+        <form onsubmit="addTimetableClass(event)" class="flex flex-wrap gap-2 pt-2">
+          <select id="ttDay" class="px-3 py-2 rounded-xl bg-black/60 border border-[#16a34a]/30 text-xs">
+            <option value="0">Sun</option><option value="1">Mon</option><option value="2">Tue</option>
+            <option value="3">Wed</option><option value="4">Thu</option><option value="5">Fri</option><option value="6">Sat</option>
+          </select>
+          <input id="ttTime" type="text" required placeholder="08:00 - 10:00" class="w-32 px-3 py-2 rounded-xl bg-black/60 border border-[#16a34a]/30 text-xs focus:outline-none focus:border-[#16a34a]" />
+          <input id="ttLabel" type="text" required placeholder="Class name" class="flex-1 min-w-[140px] px-3 py-2 rounded-xl bg-black/60 border border-[#16a34a]/30 text-xs focus:outline-none focus:border-[#16a34a]" />
+          <button type="submit" data-i18n="addClassBtn" class="px-3.5 py-2 rounded-xl bg-[#16a34a] text-black font-bold text-xs hover:bg-[#22c55e] transition">+ Class</button>
+        </form>
+        <div id="timetableList" class="flex flex-wrap gap-2 pt-1"></div>
+      </div>
+
+      <div class="h-72 sm:h-96 md:h-[24rem]"></div>
+    </section>
+
+    <!-- PAGE 3: Dedicated MCQ Practice Page -->
+    <section id="mcqPage" class="hidden space-y-6 pb-20">
+      <div class="glass-card p-5 sm:p-6 rounded-3xl flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl font-black text-[#4ade80]">📝 MCQ Practice Arena</h2>
+          <p class="text-xs opacity-75 mt-1">Select one of the 5 answers for each question and submit to score &amp; claim your star ⭐</p>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <span id="mcqCountBadge" class="px-3 py-1.5 rounded-full bg-[#052e16] border border-[#16a34a]/40 text-xs font-bold text-[#4ade80]">0 Questions</span>
+          <button type="button" onclick="closeMcqPage()" class="px-4 py-2 rounded-xl border border-[#16a34a]/40 bg-black/60 text-xs font-bold text-[#4ade80] hover:bg-[#052e16] transition">← Back to Dashboard</button>
+        </div>
+      </div>
+
+      <div id="mcqResultBanner" class="hidden glass-card p-5 rounded-3xl border-2 border-[#4ade80]/60 text-center space-y-1">
+        <div id="mcqScoreText" class="text-2xl font-black text-[#4ade80]">Score: 0 / 0</div>
+        <div id="mcqScoreSub" class="text-xs opacity-80"></div>
+      </div>
+
+      <form id="mcqQuizForm" onsubmit="submitMcqQuiz(event)" class="space-y-4">
+        <div id="mcqQuestionsContainer" class="space-y-4"></div>
+        <div class="flex flex-wrap justify-between items-center gap-3 pt-2">
+          <button type="button" onclick="closeMcqPage()" class="px-5 py-3 rounded-xl border border-[#16a34a]/40 text-[#4ade80] font-bold text-xs hover:bg-[#052e16] transition">← Back to Dashboard</button>
+          <button id="mcqSubmitBtn" type="submit" class="px-6 py-3 rounded-xl bg-[#16a34a] text-black font-black text-sm hover:bg-[#22c55e] transition">Submit Answers</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <!-- Top Bar Daily Tasks Modal -->
+  <div id="dailyTasksModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm items-center justify-center p-4">
+    <div class="glass-card p-6 rounded-3xl w-full max-w-lg max-h-[85vh] overflow-y-auto space-y-4">
+      <div class="flex items-center justify-between gap-2 pb-2 border-b border-[#16a34a]/25">
+        <div>
+          <h3 data-i18n="tasksTitle" class="font-extrabold text-base text-[#4ade80]">Daily Tasks (1 Task = 1 ⭐)</h3>
+          <p class="text-[11px] opacity-70" data-i18n="perTaskHint">Click "🤖 Verify" on each task to submit its proof note & photo.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="sendDailyTaskReminder()" data-i18n="remindBtn" class="px-2.5 py-1 rounded-lg bg-[#052e16] border border-[#16a34a]/40 text-[11px] font-bold text-[#4ade80] hover:bg-[#14532d] transition">Remind</button>
+          <button type="button" onclick="closeDailyTasksModal()" class="w-8 h-8 rounded-full bg-red-500/15 border border-red-400/40 text-red-300 font-bold text-sm hover:bg-red-500/30 transition flex items-center justify-center">✕</button>
+        </div>
+      </div>
+      <div id="modalDailyTaskList" class="space-y-2 max-h-80 overflow-y-auto pr-1"></div>
+    </div>
+  </div>
+
+  <!-- Marking Scheme Viewer Modal -->
+  <div id="markingSchemeModal" class="hidden fixed inset-0 z-[60] bg-black/85 backdrop-blur-sm items-center justify-center p-4">
+    <div class="glass-card p-6 rounded-3xl w-full max-w-3xl max-h-[90vh] flex flex-col gap-4">
+      <div class="flex items-center justify-between gap-2 pb-2 border-b border-[#16a34a]/25">
+        <div class="min-w-0">
+          <h3 id="markingSchemeModalTitle" class="font-extrabold text-base text-[#4ade80] truncate">📄 Marking Scheme</h3>
+          <p id="markingSchemeModalFile" class="text-[11px] opacity-70 truncate"></p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <a id="markingSchemeDownloadBtn" href="#" download="marking-scheme" class="px-3.5 py-1.5 rounded-xl bg-[#16a34a] text-black font-bold text-xs hover:bg-[#22c55e] transition">⬇ Download</a>
+          <button type="button" onclick="closeMarkingSchemeModal()" class="w-8 h-8 rounded-full bg-red-500/15 border border-red-400/40 text-red-300 font-bold text-sm hover:bg-red-500/30 transition flex items-center justify-center">✕</button>
+        </div>
+      </div>
+      <div id="markingSchemeModalBody" class="flex-1 overflow-auto rounded-2xl bg-black/60 border border-[#16a34a]/25 p-2 flex items-center justify-center min-h-[260px]"></div>
+    </div>
+  </div>
+
+  <!-- Ask the Admin Modal -->
+  <div id="askAdminModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm items-center justify-center p-4">
+    <div class="glass-card p-6 rounded-3xl w-full max-w-lg max-h-[85vh] overflow-y-auto space-y-4">
+      <div class="flex items-center justify-between gap-2 pb-2 border-b border-[#16a34a]/25">
+        <div>
+          <h3 data-i18n="messengerTitle" class="font-extrabold text-base text-[#4ade80]">💬 Ask the Admin</h3>
+          <span data-i18n="feedbackPrivacyBadge" class="text-[11px] opacity-65">Private to Your Account</span>
+        </div>
+        <button type="button" onclick="closeAskAdminModal()" class="w-8 h-8 rounded-full bg-red-500/15 border border-red-400/40 text-red-300 font-bold text-sm hover:bg-red-500/30 transition flex items-center justify-center">✕</button>
+      </div>
+      <div id="studentMessagesList" class="space-y-2 max-h-60 overflow-y-auto pr-1"></div>
+      <form onsubmit="sendStudentMessage(event)" class="flex gap-2">
+        <input id="studentMsgInput" data-i18n-placeholder="msgPlaceholder" type="text" required placeholder="Type your question for the admin..." class="flex-1 px-4 py-2.5 rounded-xl bg-black/60 border border-[#16a34a]/30 text-sm focus:outline-none focus:border-[#16a34a]" />
+        <button type="submit" data-i18n="sendBtn" class="px-5 py-2.5 rounded-xl bg-[#16a34a] text-black font-bold text-xs hover:bg-[#22c55e] transition shrink-0">Send ➤</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Feedback Modal -->
+  <div id="feedbackModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm items-center justify-center p-4">
+    <div class="glass-card p-6 rounded-3xl w-full max-w-lg max-h-[85vh] overflow-y-auto space-y-4">
+      <div class="flex items-center justify-between gap-2 pb-2 border-b border-[#16a34a]/25">
+        <div>
+          <h3 data-i18n="feedbackTitle" class="font-extrabold text-base text-[#4ade80]">📝 Feedback</h3>
+          <span data-i18n="feedbackPrivacyBadge" class="text-[11px] opacity-65">Private to Your Account</span>
+        </div>
+        <button type="button" onclick="closeFeedbackModal()" class="w-8 h-8 rounded-full bg-red-500/15 border border-red-400/40 text-red-300 font-bold text-sm hover:bg-red-500/30 transition flex items-center justify-center">✕</button>
+      </div>
+      <div id="studentFeedbackList" class="space-y-2 max-h-60 overflow-y-auto pr-1"></div>
+      <form onsubmit="sendStudentFeedback(event)" class="flex flex-wrap gap-2">
+        <select id="studentFeedbackType" class="px-3 py-2.5 rounded-xl bg-black/60 border border-[#16a34a]/30 text-xs focus:outline-none focus:border-[#16a34a]">
+          <option value="Bug / Error">🐞 Bug / Error</option>
+          <option value="Suggestion">💡 Suggestion</option>
+          <option value="Design">🎨 Design</option>
+          <option value="Other">📝 Other</option>
+        </select>
+        <input id="studentFeedbackInput" data-i18n-placeholder="feedbackPlaceholder" type="text" required placeholder="Report a website issue or share feedback..." class="flex-1 min-w-[180px] px-4 py-2.5 rounded-xl bg-black/60 border border-[#16a34a]/30 text-sm focus:outline-none focus:border-[#16a34a]" />
+        <button type="submit" data-i18n="sendBtn" class="px-5 py-2.5 rounded-xl bg-[#16a34a] text-black font-bold text-xs hover:bg-[#22c55e] transition shrink-0">Send ➤</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- AI Task Proof Verifier Modal -->
+  <div id="aiProofModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm items-center justify-center p-4">
+    <div class="glass-card p-6 rounded-3xl w-full max-w-lg max-h-[90vh] overflow-y-auto space-y-4">
+      <div class="flex items-center justify-between gap-2 pb-2 border-b border-[#16a34a]/25">
+        <div class="flex items-center gap-2.5">
+          <div class="w-10 h-10 rounded-full bg-[#052e16] border border-[#4ade80] flex items-center justify-center text-xl shadow-[0_0_12px_rgba(74,222,128,0.4)]">🤖</div>
+          <div>
+            <h3 class="font-extrabold text-base text-[#4ade80]">BIODAYS AI Verifier Bot</h3>
+            <p class="text-[11px] opacity-70" data-i18n="aiBotSubtitle">Submit proof to verify & unlock your stars ⭐</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeAiProofModal()" class="w-8 h-8 rounded-full bg-red-500/15 border border-red-400/40 text-red-300 font-bold text-sm hover:bg-red-500/30 transition flex items-center justify-center">✕</button>
+      </div>
+
+      <div class="p-3 rounded-2xl bg-black/50 border border-[#16a34a]/25 space-y-1.5">
+        <div class="text-[11px] font-bold text-[#4ade80] uppercase tracking-wide" data-i18n="selectedTasksLabel">Selected Tasks to Verify:</div>
+        <ul id="aiSelectedTasksList" class="text-xs space-y-1 list-disc list-inside text-emerald-100/90"></ul>
+      </div>
+
+      <form id="aiProofForm" onsubmit="submitProofToAiBot(event)" class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold mb-1 opacity-85" data-i18n="proofImgLabel">Upload Proof Photo (Notes / Diagram / MCQ Sheet):</label>
+          <label class="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-[#052e16]/70 border border-dashed border-[#4ade80]/50 text-xs font-bold text-[#4ade80] cursor-pointer hover:bg-[#14532d]/70 transition">
+            <span id="aiProofFileLabel">📷 Choose Proof Image (Required)</span>
+            <input id="aiProofFile" type="file" accept="image/*" onchange="handleAiProofFileSelect(event)" class="hidden" />
+          </label>
+          <div id="aiProofPreviewWrap" class="hidden mt-2 relative">
+            <img id="aiProofPreviewImg" src="" alt="Proof Preview" class="w-full max-h-48 object-contain rounded-xl border border-[#16a34a]/40 bg-black/60" />
+            <button type="button" onclick="clearAiProofImage()" class="absolute top-2 right-2 px-2 py-1 rounded-lg bg-red-600/80 text-white text-[10px] font-bold">✕ Remove</button>
+          </div>
+        </div>
+        <div id="aiResponseBox" class="hidden p-3.5 rounded-2xl text-xs space-y-1 border"></div>
+        <button id="aiVerifyBtn" type="submit" class="w-full py-3 rounded-xl bg-[#16a34a] text-black font-black text-xs hover:bg-[#22c55e] transition flex items-center justify-center gap-2">
+          <span>🤖 Check & Verify with AI Bot</span>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Admin Console Modal -->
+  <div id="adminModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm items-center justify-center p-4">
+    <div class="glass-card p-6 rounded-3xl w-full max-w-4xl max-h-[90vh] overflow-y-auto space-y-5">
+      <div class="flex items-center justify-between gap-2 pb-3 border-b border-[#16a34a]/25">
+        <h3 data-i18n="adminPanelTitle" class="font-black text-lg text-[#4ade80]">Admin Console</h3>
+        <button type="button" onclick="closeAdminModal()" class="w-8 h-8 rounded-full bg-red-500/15 border border-red-400/40 text-red-300 font-bold text-sm hover:bg-red-500/30 transition flex items-center justify-center">✕</button>
+      </div>
+
+      <form id="adminLockForm" onsubmit="verifyAdmin(event)" class="flex flex-wrap items-center gap-3 py-4">
+        <input id="adminPassInput" type="password" required placeholder="Enter admin password" class="flex-1 min-w-[220px] px-4 py-2.5 rounded-xl bg-black/60 border border-[#16a34a]/30 text-sm focus:outline-none focus:border-[#16a34a]" />
+        <button type="submit" data-i18n="unlockBtn" class="px-5 py-2.5 rounded-xl bg-[#16a34a] text-black font-bold text-xs hover:bg-[#22c55e] transition">Unlock</button>
+      </form>
+
+      <div id="adminBody" class="hidden space-y-5">
+        <div class="p-4 rounded-2xl bg-black/55 border border-[#16a34a]/35 flex flex-wrap items-center gap-4">
+          <div class="w-16 h-16 rounded-full overflow-hidden border-2 border-[#4ade80] shrink-0 bg-black">
+            <img src="./Doutor Destino - Doctor Doom.jpg" alt="Dr. Doom" class="w-full h-full object-cover scale-[2.1] object-[45%_18%]" onerror="this.onerror=null;this.src='./doctor_doom_perfect_circle.jpg';" />
+          </div>
+          <div>
+            <div class="text-base font-black text-[#4ade80]">Dr. Doom</div>
+            <div class="text-xs opacity-75">System Administrator • BIODAYS</div>
+          </div>
+        </div>
+
+        <!-- Admin Category Tabs -->
+        <div id="adminTabsBar" class="flex flex-wrap gap-2 pb-2 border-b border-[#16a34a]/20">
+          <button type="button" data-tab="approvals" onclick="switchAdminTab('approvals')" class="admin-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold border transition bg-[#16a34a] text-black border-[#4ade80]">Pending Approvals</button>
+          <button type="button" data-tab="students" onclick="switchAdminTab('students')" class="admin-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold border transition bg-black/60 text-[#4ade80] border-[#16a34a]/35 hover:bg-[#052e16]">Student Profiles</button>
+          <button type="button" data-tab="tasks" onclick="switchAdminTab('tasks')" class="admin-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold border transition bg-black/60 text-[#4ade80] border-[#16a34a]/35 hover:bg-[#052e16]">Daily Tasks</button>
+          <button type="button" data-tab="marks" onclick="switchAdminTab('marks')" class="admin-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold border transition bg-black/60 text-[#4ade80] border-[#16a34a]/35 hover:bg-[#052e16]">Paper Marks</button>
+          <button type="button" data-tab="questions" onclick="switchAdminTab('questions')" class="admin-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold border transition bg-black/60 text-[#4ade80] border-[#16a34a]/35 hover:bg-[#052e16]">Student Questions</button>
+          <button type="button" data-tab="feedback" onclick="switchAdminTab('feedback')" class="admin-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold border transition bg-black/60 text-[#4ade80] border-[#16a34a]/35 hover:bg-[#052e16]">Feedback</button>
+          <button type="button" data-tab="mcqs" onclick="switchAdminTab('mcqs')" class="admin-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold border transition bg-black/60 text-[#4ade80] border-[#16a34a]/35 hover:bg-[#052e16]">MCQ Bank</button>
+        </div>
+
+        <div id="adminTab-approvals" class="admin-tab-panel space-y-2">
+          <h4 data-i18n="pendingApprovals" class="font-extrabold text-sm text-[#4ade80]">Pending Student Approvals</h4>
+          <div id="adminPendingList" class="space-y-2"></div>
+        </div>
+
+        <div id="adminTab-students" class="admin-tab-panel hidden space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h4 class="font-extrabold text-sm text-[#4ade80]">👥 All Registered Student Profiles (Admin Only)</h4>
+            <span id="adminTotalStudentsBadge" class="px-2.5 py-0.5 rounded-full bg-[#052e16] border border-[#16a34a]/40 text-[10px] font-bold text-[#4ade80]">0 Students</span>
+          </div>
+          <div id="adminStudentsList" class="grid sm:grid-cols-2 gap-3 max-h-[28rem] overflow-y-auto pr-1"></div>
+        </div>
+
+        <div id="adminTab-approvals" class="admin-tab-panel space-y-2">
+          <h4 data-i18n="pendingApprovals" class="font-extrabold text-sm text-[#4ade80]">Pending Student Approvals</h4>
+          <div id="adminPendingList" class="space-y-2"></div>
+        </div>
+
+        <div id="adminTab-tasks" class="admin-tab-panel hidden space-y-3">
+          <h4 data-i18n="manageTasksTitle" class="font-extrabold text-sm text-[#4ade80]">Daily Tasks</h4>
+          <form onsubmit="adminAddTask(event)" class="flex gap-2">
+            <input id="adminNewTaskInput" type="text" required placeholder="Add a new daily task..." class="flex-1 px-3 py-2 rounded-xl bg-black/70 border border-[#16a34a]/30 text-xs focus:outline-none focus:border-[#4ade80]" />
+            <button type="submit" data-i18n="addBtn" class="px-4 py-2 rounded-xl bg-[#16a34a] text-black font-bold text-xs hover:bg-[#22c55e] transition shrink-0">Add</button>
+          </form>
+          <div id="adminTaskList" class="space-y-2"></div>
+        </div>
+
+        <div id="adminTab-marks" class="admin-tab-panel hidden space-y-3">
+          <h4 data-i18n="editMarksTitle" class="font-extrabold text-sm text-[#4ade80]">Update Student Paper Marks</h4>
+          <form onsubmit="adminSaveSingleMark(event)" class="p-3.5 rounded-2xl bg-black/55 border border-[#16a34a]/30 flex flex-wrap items-center gap-2">
+            <select id="adminMarkStudentSelect" required class="flex-1 min-w-[150px] px-3 py-2 rounded-xl bg-black/75 border border-[#16a34a]/35 text-xs focus:outline-none focus:border-[#4ade80]"></select>
+            <input id="adminMarkPaperName" list="paperNameSuggestions" type="text" required placeholder="Paper Name (e.g., P1)" class="w-36 px-3 py-2 rounded-xl bg-black/75 border border-[#16a34a]/35 text-xs focus:outline-none focus:border-[#4ade80]" />
+            <datalist id="paperNameSuggestions">
+              <option value="P1"></option>
+              <option value="P2"></option>
+              <option value="P3"></option>
+              <option value="P4"></option>
+              <option value="P5"></option>
+              <option value="Term Test 1"></option>
+              <option value="Term Test 2"></option>
+              <option value="Term Test 3"></option>
+            </datalist>
+            <input id="adminMarkScore" type="number" min="0" max="100" required placeholder="Marks (0-100)" class="w-28 px-3 py-2 rounded-xl bg-black/75 border border-[#16a34a]/35 text-xs focus:outline-none focus:border-[#4ade80]" />
+            <button type="submit" class="px-4 py-2 rounded-xl bg-[#16a34a] text-black font-bold text-xs hover:bg-[#22c55e] transition shrink-0">Save Mark</button>
+          </form>
+          <div id="adminMarksList" class="space-y-2"></div>
+        </div>
+
+        <div id="adminTab-questions" class="admin-tab-panel hidden space-y-2">
+          <h4 data-i18n="adminInboxTitle" class="font-extrabold text-sm text-[#4ade80]">Student Questions (Inbox)</h4>
+          <div id="adminMessagesList" class="space-y-2"></div>
+        </div>
+
+        <div id="adminTab-feedback" class="admin-tab-panel hidden space-y-2">
+          <h4 data-i18n="adminFeedbackInboxTitle" class="font-extrabold text-sm text-[#4ade80]">Website Feedback / Bug Reports (Inbox)</h4>
+          <div id="adminFeedbackList" class="space-y-2"></div>
+        </div>
+
+        <div id="adminTab-mcqs" class="admin-tab-panel hidden space-y-4">
+          <h4 class="font-extrabold text-sm text-[#4ade80]">MCQ Bank (5-Choice Questions)</h4>
+          <form onsubmit="adminAddMcq(event)" class="p-4 rounded-2xl bg-black/50 border border-[#16a34a]/25 space-y-3">
+            <div>
+              <label class="block text-[11px] font-bold text-[#4ade80] mb-1">Question</label>
+              <textarea id="adminMcqQ" rows="2" required placeholder="Type the Biology MCQ question..." class="w-full px-3 py-2 rounded-xl bg-black/70 border border-[#16a34a]/30 text-xs focus:outline-none focus:border-[#16a34a] resize-none"></textarea>
+            </div>
+            <div class="grid sm:grid-cols-2 gap-2">
+              <input id="adminMcqOpt1" type="text" required placeholder="Option (1)" class="px-3 py-2 rounded-xl bg-black/70 border border-[#16a34a]/30 text-xs focus:outline-none focus:border-[#16a34a]" />
+              <input id="adminMcqOpt2" type="text" required placeholder="Option (2)" class="px-3 py-2 rounded-xl bg-black/70 border border-[#16a34a]/30 text-xs focus:outline-none focus:border-[#16a34a]" />
+              <input id="adminMcqOpt3" type="text" required placeholder="Option (3)" class="px-3 py-2 rounded-xl bg-black/70 border border-[#16a34a]/30 text-xs focus:outline-none focus:border-[#16a34a]" />
+              <input id="adminMcqOpt4" type="text" required placeholder="Option (4)" class="px-3 py-2 rounded-xl bg-black/70 border border-[#16a34a]/30 text-xs focus:outline-none focus:border-[#16a34a]" />
+              <input id="adminMcqOpt5" type="text" required placeholder="Option (5)" class="px-3 py-2 rounded-xl bg-black/70 border border-[#16a34a]/30 text-xs focus:outline-none focus:border-[#16a34a] sm:col-span-2" />
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-2 text-xs">
+                <label class="font-bold text-[#4ade80]">Correct Option:</label>
+                <select id="adminMcqAnswer" class="px-3 py-1.5 rounded-lg bg-black/70 border border-[#16a34a]/30 text-xs">
+                  <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option>
+                </select>
+              </div>
+              <button type="submit" class="px-4 py-2 rounded-xl bg-[#16a34a] text-black font-bold text-xs hover:bg-[#22c55e] transition">+ Add MCQ</button>
+            </div>
+          </form>
+
+          <div class="p-4 rounded-2xl bg-black/50 border border-[#16a34a]/25 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label class="text-[11px] font-bold text-[#4ade80]">Bulk Upload / Import MCQs (JSON)</label>
+              <label class="px-3 py-1.5 rounded-lg bg-[#052e16] border border-[#16a34a]/40 text-[11px] font-bold text-[#4ade80] cursor-pointer hover:bg-[#14532d] transition">
+                <span>📁 Upload .json File</span>
+                <input type="file" accept=".json,application/json" onchange="adminImportMcqFile(event)" class="hidden" />
+              </label>
+            </div>
+            <p class="text-[10px] opacity-65">Format: <code>[{"question":"...","options":["1","2","3","4","5"],"answer":1}]</code> (answer is 1–5)</p>
+            <textarea id="adminMcqBulkJson" rows="3" placeholder='[{"question":"Sample?","options":["A","B","C","D","E"],"answer":2}]' class="w-full px-3 py-2 rounded-xl bg-black/70 border border-[#16a34a]/30 text-xs font-mono focus:outline-none focus:border-[#16a34a] resize-none"></textarea>
+            <button type="button" onclick="adminImportMcqText()" class="px-4 py-1.5 rounded-xl border border-[#16a34a]/45 text-[#4ade80] font-bold text-xs hover:bg-[#052e16] transition">Import JSON Text</button>
+          </div>
+
+          <!-- 🤖 AI MCQ Extractor from 2 Photos -->
+          <div class="p-4 rounded-2xl bg-[#052e16]/45 border border-[#4ade80]/40 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <div class="text-xs font-black text-[#4ade80]">🤖 AI Bot: Extract &amp; Upload MCQs (Photos / සිංහල Voice)</div>
+                <p class="text-[10px] opacity-75">Upload Photo 1 &amp; Photo 2, OR speak/type your MCQs in Sinhala (e.g., පළවෙනි ප්‍රශ්නෙ..., උත්තර 1–5..., හරි උත්තරේ...). AI will structure &amp; upload them automatically.</p>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <input id="geminiApiKeyInput" type="password" onchange="saveGeminiApiKey(this.value)" placeholder="Paste your Gemini API Key (Google AI Studio)..." class="flex-1 min-w-[220px] px-3 py-1.5 rounded-xl bg-black/75 border border-[#4ade80]/40 text-[11px] focus:outline-none focus:border-[#4ade80]" />
+              <span class="text-[10px] opacity-65">Saved locally</span>
+            </div>
+            <div class="grid sm:grid-cols-2 gap-2">
+              <label class="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-black/60 border border-dashed border-[#4ade80]/50 text-[11px] font-bold text-[#4ade80] cursor-pointer hover:bg-[#14532d]/60 transition">
+                <span id="aiMcqImg1Label">📷 Photo 1 (Questions)</span>
+                <input id="aiMcqImg1" type="file" accept="image/*" onchange="handleAiMcqImgSelect(event, 1)" class="hidden" />
+              </label>
+              <label class="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-black/60 border border-dashed border-[#4ade80]/50 text-[11px] font-bold text-[#4ade80] cursor-pointer hover:bg-[#14532d]/60 transition">
+                <span id="aiMcqImg2Label">📷 Photo 2 (Answers / More)</span>
+                <input id="aiMcqImg2" type="file" accept="image/*" onchange="handleAiMcqImgSelect(event, 2)" class="hidden" />
+              </label>
+            </div>
+            <div class="space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <label class="text-[11px] font-bold text-[#4ade80]">🎤 සිංහල Voice Recording / Text Input (Optional)</label>
+                <button id="aiMcqVoiceBtn" type="button" onclick="toggleAiMcqVoice()" class="px-3 py-1.5 rounded-lg bg-[#052e16] border border-[#4ade80]/50 text-[11px] font-bold text-[#4ade80] hover:bg-[#14532d] transition">🎤 Record Voice (Gemini AI)</button>
+              </div>
+              <div id="aiMcqAudioWrap" class="hidden flex items-center gap-2 p-2 rounded-xl bg-black/70 border border-[#4ade80]/40">
+                <audio id="aiMcqAudioPlayer" controls class="h-8 flex-1"></audio>
+                <button type="button" onclick="clearAiMcqAudio()" class="px-2 py-1 rounded-lg bg-red-600/80 text-white text-[10px] font-bold shrink-0">✕</button>
+              </div>
+              <textarea id="aiMcqVoiceText" rows="3" placeholder="උදා: පළවෙනි ප්‍රශ්නෙ ... පළවෙනි උත්තරේ ... දෙවෙනි උත්තරේ ... හරි උත්තරේ 2. දෙවෙනි ප්‍රශ්නෙ ..." class="w-full px-3 py-2 rounded-xl bg-black/70 border border-[#16a34a]/30 text-xs focus:outline-none focus:border-[#4ade80] resize-none"></textarea>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="aiExtractMcqBtn" type="button" onclick="adminAiExtractMcqs()" class="px-4 py-2 rounded-xl bg-[#16a34a] text-black font-black text-xs hover:bg-[#22c55e] transition">🤖 Extract &amp; Upload MCQs</button>
+              <span id="aiExtractMcqStatus" class="text-[11px] opacity-80"></span>
+            </div>
+          </div>
+
+          <div id="adminMcqList" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <footer class="mt-0 border-t border-[#16a34a]/25 bg-black/70 py-8 px-4 text-center space-y-2 relative z-10 overflow-visible">
+    <button id="footerFeedbackBtn" type="button" onclick="openFeedbackModal()" aria-label="Feedback" title="Feedback" class="hidden absolute bottom-full left-0 z-20 group transition transform hover:scale-105 origin-bottom-left focus:outline-none bg-transparent border-0 p-0 m-0 leading-none">
+      <img src="./jinwoofedited.png" alt="Feedback" class="h-64 sm:h-80 md:h-[22rem] w-auto max-w-none object-contain block drop-shadow-[0_0_18px_rgba(74,222,128,0.45)] group-hover:drop-shadow-[0_0_28px_rgba(74,222,128,0.75)] transition" onerror="this.style.display='none'" />
+    </button>
+    <button id="footerAskAdminBtn" type="button" onclick="openAskAdminModal()" aria-label="Ask the Admin" title="Ask the Admin" class="hidden absolute bottom-full right-0 z-20 group transition transform hover:scale-105 origin-bottom-right focus:outline-none bg-transparent border-0 p-0 m-0 leading-none">
+      <img src="./Doctordoomqiconbgrem.png" alt="Ask the Admin" class="h-64 sm:h-80 md:h-[22rem] w-auto max-w-none object-contain block drop-shadow-[0_0_18px_rgba(74,222,128,0.5)] group-hover:drop-shadow-[0_0_30px_rgba(74,222,128,0.8)] transition" onerror="this.style.display='none'" />
+    </button>
+    <img src="./biodays new words.png" alt="BIODAYS" class="mx-auto max-w-[200px] w-44 object-contain mb-2" onerror="this.outerHTML='<div class=\'text-2xl font-black tracking-widest text-[#16a34a] mb-2\'>BIODAYS</div>'" />
+    <p class="text-xs font-semibold text-emerald-100/90">© 2026/2027 All Copyright Reserved to BIODAYS</p>
+    <p class="text-[11px] opacity-70">Website Creator: Sung Jinwoo X &nbsp;|&nbsp; Owner: Dr. Doom</p>
+  </footer>
+
+  <script>
+// === Intro Playback Controls ===
+function startIntroPlayback() {
+  const overlay = document.getElementById('introOverlay');
+  const video = document.getElementById('introVideo');
+  const audio = document.getElementById('introAudio');
+  const playBtn = document.getElementById('introPlayBtn');
+
+  if (!overlay || !video || !audio) return;
+
+  overlay.classList.remove('hidden', 'opacity-0', 'pointer-events-none');
+  if (playBtn) playBtn.classList.add('hidden');
+
+  // Reset both video and audio to start in sync
+  video.pause();
+  audio.pause();
+  video.currentTime = 0;
+  audio.currentTime = 0;
+
+  // Ensure video ends cleanly dismiss the intro
+  video.onended = function () {
+    dismissIntro();
+  };
+
+  // Play video and audio together
+  const videoPromise = video.play();
+  const audioPromise = audio.play();
+
+  const handlePlayError = () => {
+    if (playBtn) playBtn.classList.remove('hidden');
+  };
+
+  if (videoPromise !== undefined) {
+    videoPromise.catch(handlePlayError);
+  }
+  if (audioPromise !== undefined) {
+    audioPromise.catch(() => {
+      // Autoplay with sound was blocked; pause both and prompt user to click Play Intro
+      video.pause();
+      video.currentTime = 0;
+      audio.pause();
+      audio.currentTime = 0;
+      handlePlayError();
+    });
+  }
+}
+
+function triggerIntro() {
+  startIntroPlayback();
+}
+
+function dismissIntro() {
+  const overlay = document.getElementById('introOverlay');
+  const video = document.getElementById('introVideo');
+  const audio = document.getElementById('introAudio');
+  const playBtn = document.getElementById('introPlayBtn');
+
+  if (video) {
+    video.pause();
+    video.currentTime = 0;
+  }
+  if (audio) {
+    audio.pause();
+    audio.currentTime = 0;
+  }
+  if (playBtn) playBtn.classList.add('hidden');
+
+  if (overlay) {
+    overlay.classList.add('opacity-0', 'pointer-events-none');
+    setTimeout(() => {
+      overlay.classList.add('hidden');
+    }, 500);
+  }
+}
+
+    const STORAGE_KEY = 'biodays_state_v1';
+    const ADMIN_PASS = 'ahged123';
+    const SRS_OFFSETS = [
+      { label: 'Day 01', days: 0 },
+      { label: 'Day 02', days: 1 },
+      { label: '+3d', days: 3 },
+      { label: '+6d', days: 6 },
+      { label: '+2w', days: 14 },
+      { label: '+1m', days: 30 },
+      { label: '+3m', days: 90 }
+    ];
+    const AVATARS = [
+      'blackpanther', 'blackwidow', 'carnage', 'captainamerica', 'hulk',
+      'groot', 'gwenpool', 'ironfist', 'ironman', 'ironspider',
+      'loki', 'magneto', 'milesmorales', 'psychopath', 'powerman',
+      'spidergirl', 'spidergwen', 'spidy', 'thor', 'wolverine'
+    ];
+    const AVATAR_FILES = {
+      blackpanther: 'blackpenthermini', blackwidow: 'blackwidowmini', carnage: 'carnagemini',
+      captainamerica: 'download (2)', hulk: 'download (3)', groot: 'grootmini',
+      gwenpool: 'gwenpoolmini', ironfist: 'ironfisrmini', ironman: 'ironmanmini',
+      ironspider: 'ironspider-man', loki: 'lokimini', magneto: 'magnitomini',
+      milesmorales: 'milesmoralismini', psychopath: 'phycopathmini', powerman: 'powermanmini',
+      spidergirl: 'spidergirlmini', spidergwen: 'spidergwenmini', spidy: 'spidymini',
+      thor: 'thormini', wolverine: 'woolwerinemini'
+    };
+    const AVATAR_URLS = {
+      blackpanther: 'https://i.postimg.cc/y3DFw388/blackpenthermini.jpg',
+      blackwidow: 'https://i.postimg.cc/N2K1W2jG/blackwidowmini.jpg',
+      carnage: 'https://i.postimg.cc/y3DFw38W/carnagemini.jpg',
+      captainamerica: 'https://i.postimg.cc/kR2xkRgX/download-(2).jpg',
+      hulk: 'https://i.postimg.cc/CnRjWnxf/download-(3).jpg',
+      groot: 'https://i.postimg.cc/K31nd38t/grootmini.jpg',
+      gwenpool: 'https://i.postimg.cc/WqdMQq1g/gwenpoolmini.jpg',
+      ironfist: 'https://i.postimg.cc/V0Jj30kj/ironfisrmini.jpg',
+      ironman: 'https://i.postimg.cc/mhkNcJNd/ironmanmini.jpg',
+      ironspider: 'https://i.postimg.cc/Btbc8kcN/ironspider-man.jpg',
+      loki: 'https://i.postimg.cc/qgqXtSX1/lokimini.jpg',
+      magneto: 'https://i.postimg.cc/w3MctZcr/magnitomini.jpg',
+      milesmorales: 'https://i.postimg.cc/QVCkBwkw/milesmoralismini.jpg',
+      psychopath: 'https://i.postimg.cc/dD3m7pmX/phycopathmini.jpg',
+      powerman: 'https://i.postimg.cc/14Xcg2cb/powermanmini.jpg',
+      spidergirl: 'https://i.postimg.cc/SjR7X37B/spidergirlmini.jpg',
+      spidergwen: 'https://i.postimg.cc/7bhMCdn8/spidergwenmini.jpg',
+      spidy: 'https://i.postimg.cc/z3vSL6FY/spidymini.jpg',
+      thor: 'https://i.postimg.cc/3WNCyVFH/thormini.jpg',
+      wolverine: 'https://i.postimg.cc/Th1qyFJG/woolwerinemini.jpg'
+    };
+    const AVATAR_LABELS = {
+      blackpanther: 'BP', blackwidow: 'BW', carnage: 'CN', captainamerica: 'CA', hulk: 'HK',
+      groot: 'GR', gwenpool: 'GP', ironfist: 'IF', ironman: 'IM', ironspider: 'IS',
+      loki: 'LK', magneto: 'MG', milesmorales: 'MM', psychopath: 'PS', powerman: 'PM',
+      spidergirl: 'SG', spidergwen: 'GW', spidy: 'SP', thor: 'TH', wolverine: 'WV'
+    };
+    const AVATAR_STYLES = {
+      blackpanther: { bg: '#1e1b4b', accent: '#a855f7', ring: '#c084fc', icon: '🐾' },
+      blackwidow: { bg: '#3b0764', accent: '#f43f5e', ring: '#fb7185', icon: '🕷️' },
+      carnage: { bg: '#450a0a', accent: '#ef4444', ring: '#f87171', icon: '🩸' },
+      captainamerica: { bg: '#1e3a8a', accent: '#ef4444', ring: '#60a5fa', icon: '🛡️' },
+      hulk: { bg: '#14532d', accent: '#22c55e', ring: '#4ade80', icon: '💪' },
+      groot: { bg: '#3f2e18', accent: '#84cc16', ring: '#a3e635', icon: '🌳' },
+      gwenpool: { bg: '#831843', accent: '#f472b6', ring: '#f9a8d4', icon: '🎀' },
+      ironfist: { bg: '#713f12', accent: '#22c55e', ring: '#facc15', icon: '👊' },
+      ironman: { bg: '#991b1b', accent: '#facc15', ring: '#38bdf8', icon: '⚡' },
+      ironspider: { bg: '#7f1d1d', accent: '#f59e0b', ring: '#fbbf24', icon: '🕸️' },
+      loki: { bg: '#064e3b', accent: '#facc15', ring: '#34d399', icon: '🦌' },
+      magneto: { bg: '#4c0519', accent: '#a855f7', ring: '#fb7185', icon: '🧲' },
+      milesmorales: { bg: '#09090b', accent: '#ef4444', ring: '#f87171', icon: '🕸️' },
+      psychopath: { bg: '#1e1b4b', accent: '#e11d48', ring: '#fda4af', icon: '🎭' },
+      powerman: { bg: '#451a03', accent: '#f59e0b', ring: '#fcd34d', icon: '⛓️' },
+      spidergirl: { bg: '#831843', accent: '#f43f5e', ring: '#fda4af', icon: '🌸' },
+      spidergwen: { bg: '#581c87', accent: '#f472b6', ring: '#e879f9', icon: '🕸️' },
+      spidy: { bg: '#1e3a8a', accent: '#ef4444', ring: '#60a5fa', icon: '🕷️' },
+      thor: { bg: '#172554', accent: '#38bdf8', ring: '#93c5fd', icon: '🔨' },
+      wolverine: { bg: '#713f12', accent: '#facc15', ring: '#fef08a', icon: '⚔️' }
+    };
+
+    function handleAvatarFallback(img, key) {
+      const base = AVATAR_FILES[key];
+      if (!img.dataset.t1) { img.dataset.t1 = '1'; img.src = `./${base}.png`; return; }
+      if (!img.dataset.t2) { img.dataset.t2 = '1'; img.src = `./${base}.jpeg`; return; }
+      if (!img.dataset.t3) { img.dataset.t3 = '1'; img.src = `./${base}.webp`; return; }
+      img.onerror = null;
+      const st = AVATAR_STYLES[key] || { bg: '#052e16', accent: '#16a34a', ring: '#4ade80', icon: '🧬' };
+      const lbl = AVATAR_LABELS[key] || '?';
+      img.outerHTML = `<div class="w-full h-full rounded-full flex flex-col items-center justify-center relative select-none" style="background: radial-gradient(circle at 30% 30%, ${st.accent}55, ${st.bg} 78%); box-shadow: inset 0 0 0 2px ${st.ring}80;">
+        <span class="text-base sm:text-lg leading-none">${st.icon}</span>
+        <span class="text-[8px] font-black tracking-tight text-white/90 leading-none mt-0.5">${lbl}</span>
+      </div>`;
+    }
+    function buildAvatarImg(key) {
+      if (AVATAR_URLS[key]) {
+        return `<img src="${AVATAR_URLS[key]}" alt="${AVATAR_LABELS[key] || key}" class="w-full h-full object-cover rounded-full" onerror="handleAvatarFallback(this,'${key}')" />`;
+      }
+      const base = AVATAR_FILES[key];
+      if (!base) return `<div class="w-full h-full rounded-full flex items-center justify-center bg-[#052e16] text-base">🧬</div>`;
+      return `<img src="./${base}.jpg" alt="${AVATAR_LABELS[key] || key}" class="w-full h-full object-cover rounded-full" onerror="handleAvatarFallback(this,'${key}')" />`;
+    }
+    const AVATAR_SVGS = Object.fromEntries(AVATARS.map(k => [k, buildAvatarImg(k)]));
+
+    const I18N = {
+      si: {
+        countdownLabel: '2027 A/L:', introBtn: 'ඉන්ට්‍රෝ', adminBtn: 'ඇඩ්මින්',
+        badgeText: 'G.C.E. A/L ජීව විද්‍යාව',
+        heroDesc: 'පළමු දින ඔබ පාඩම් කරන ඕනෑම පාඩම් කොටසක් ටයිප් කරන්න. Day 02, +3d, +6d, +2w, +1m, +3m ලෙස ස්වයංක්‍රීයව මතක් කිරීම් සකස් වේ.',
+        feat1Title: 'ස්වයංක්‍රීය මතක් කිරීම්', feat1Desc: 'Day 1 → +1d → +3d → +6d → +2w → +1m → +3m මතක් කිරීම්.',
+        feat2Title: 'පේපර් ලකුණු ප්‍රස්ථාරය', feat2Desc: 'ඇඩ්මින් ඇතුළත් කරන ලකුණු අනුව line chart එක.',
+        feat3Title: 'ටාස්ක් සහ ලීඩර්බෝඩ්', feat3Desc: 'දෛනික ටාස්ක් වලට තරු එකතු කර මාසික ශ්‍රේණිය.',
+        signInTab: 'ඇතුළු වන්න', signUpTab: 'ලියාපදිංචිය (අනුමැතිය)',
+        emailLabel: 'විද්‍යුත් තැපෑල', passwordLabel: 'මුරපදය', fullNameLabel: 'සම්පූර්ණ නම',
+        enterWorkspace: 'ඇතුළු වන්න',
+        chooseAvatar: 'ශිෂ්‍ය Profile Avatar එකක් තෝරන්න', uploadDeviceBtn: '📷 ඔබේ උපාංගයෙන් Upload කරන්න',
+        submitApproval: 'ඇඩ්මින් අනුමැතිය ඉල්ලන්න', enableNotifBtn: '🔔 මතක් කිරීම් සක්‍රීය කරන්න',
+        signOutBtn: 'පිටවන්න', srsTitle: 'Spaced Repetition සැලැස්ම', addBtn: 'එකතු කරන්න',
+        tasksTitle: 'දෛනික ටාස්ක් (1 Task = 1 ⭐)', remindBtn: 'මතක් කරන්න',
+        doneTasksBtn: 'නිමයි & තරු ලබාගන්න', marksChartTitle: 'පේපර් ලකුණු ප්‍රගතිය',
+        leaderboardTitle: 'මාසික තරු ලීඩර්බෝඩ් එක', calendarTitle: 'පුද්ගලික කැලැන්ඩරය සහ පන්ති කාලසටහන',
+        addClassBtn: '+ පන්තියක්', adminPanelTitle: 'ඇඩ්මින් පාලන පුවරුව', unlockBtn: 'විවෘත කරන්න',
+        pendingApprovals: 'අනුමැතිය බලාපොරොත්තු වන ශිෂ්‍යයින්', editMarksTitle: 'ශිෂ්‍ය පේපර් ලකුණු යාවත්කාලීන කරන්න',
+        manageTasksTitle: 'දෛනික ටාස්ක්', schoolLabel: 'පාසල', districtLabel: 'දිස්ත්‍රික්කය', whatsappLabel: 'WhatsApp අංකය',
+        messengerTitle: '💬 ඇඩ්මින්ගෙන් අහන්න', sendBtn: 'යවන්න ➤', msgPlaceholder: 'ඔබගේ ප්‍රශ්නය ඇඩ්මින්ගෙන් විමසන්න...',
+        adminInboxTitle: 'ශිෂ්‍ය ප්‍රශ්න / පණිවිඩ (Inbox)', feedbackTitle: '📝 ප්‍රතිපෝෂණ',
+        feedbackPrivacyBadge: 'ඔබගේ ගිණුමට පමණක් පෞද්ගලිකයි', feedbackPlaceholder: 'වෙබ්සයිට් එකේ දෝෂයක් හෝ ඔබගේ අදහස ලියන්න...',
+        adminFeedbackInboxTitle: 'වෙබ්සයිට් ප්‍රතිපෝෂණ / දෝෂ වාර්තා (Inbox)', bioLabel: '✨ මා ගැන / මගේ සිහින', saveBioBtn: 'Bio සුරකින්න',
+        perTaskHint: 'සෑම ටාස්ක් එකකම "🤖 Verify" ඔබා proof note හා photo එවන්න.',
+        aiBotSubtitle: 'Proof එවා AI Bot මගින් verify කර තරු ලබාගන්න ⭐',
+        selectedTasksLabel: 'තෝරාගත් ටාස්ක්:', proofNoteLabel: 'ඔබ කළ දේ විස්තර කරන්න:',
+        proofImgLabel: 'Proof Photo Upload කරන්න (Notes / Diagram / MCQ Sheet):'
+      },
+      en: {
+        countdownLabel: '2027 A/L:', introBtn: 'Intro', adminBtn: 'Admin',
+        badgeText: 'G.C.E. A/L Biology',
+        heroDesc: 'Type any Biology topic you study on Day 01. BIODAYS automatically schedules your spaced repetition revisions (Day 02, +3d, +6d, +2w, +1m, +3m), tracks paper marks, daily tasks, stars, and monthly rankings.',
+        feat1Title: 'Auto Spaced Days', feat1Desc: 'Day 1 → +1d → +3d → +6d → +2w → +1m → +3m reminders.',
+        feat2Title: 'Paper Marks Line', feat2Desc: 'Admin-updated paper scores plotted per student.',
+        feat3Title: 'Tasks & Leaderboard', feat3Desc: 'Earn stars for daily tasks and top the month.',
+        signInTab: 'Sign In', signUpTab: 'Sign Up (Approval)',
+        emailLabel: 'Email', passwordLabel: 'Password', fullNameLabel: 'Full Name',
+        enterWorkspace: 'Enter Workspace',
+        chooseAvatar: 'Choose Student Profile Avatar', uploadDeviceBtn: '📷 Upload from your device',
+        submitApproval: 'Request Admin Approval', enableNotifBtn: '🔔 Enable Reminders',
+        signOutBtn: 'Sign Out', srsTitle: 'Spaced Repetition Planner', addBtn: 'Add',
+        tasksTitle: 'Daily Tasks (1 Task = 1 ⭐)', remindBtn: 'Remind',
+        doneTasksBtn: 'Done & Claim Stars', marksChartTitle: 'Paper Marks Progress',
+        leaderboardTitle: 'Monthly Star Leaderboard', calendarTitle: 'Personal Calendar & Class Timetable',
+        addClassBtn: '+ Class', adminPanelTitle: 'Admin Console', unlockBtn: 'Unlock',
+        pendingApprovals: 'Pending Student Approvals', editMarksTitle: 'Update Student Paper Marks',
+        manageTasksTitle: 'Daily Tasks', schoolLabel: 'School', districtLabel: 'District', whatsappLabel: 'WhatsApp Number',
+        messengerTitle: '💬 Ask the Admin', sendBtn: 'Send ➤', msgPlaceholder: 'Type your question for the admin...',
+        adminInboxTitle: 'Student Questions (Inbox)', feedbackTitle: '📝 Feedback',
+        feedbackPrivacyBadge: 'Private to Your Account', feedbackPlaceholder: 'Report a website issue or share feedback...',
+        adminFeedbackInboxTitle: 'Website Feedback / Bug Reports (Inbox)', bioLabel: '✨ About Me / My Dreams', saveBioBtn: 'Save Bio',
+        perTaskHint: 'Click "🤖 Verify" on each task to submit its proof note & photo.',
+        aiBotSubtitle: 'Submit proof to verify & unlock your stars ⭐',
+        selectedTasksLabel: 'Selected Tasks to Verify:', proofNoteLabel: 'Explain what you did / Write your summary:',
+        proofImgLabel: 'Upload Proof Photo (Notes / Diagram / MCQ Sheet):'
+      }
+    };
+
+    const defaultState = {
+      theme: 'dark',
+      lang: 'si',
+      notificationsEnabled: true,
+      currentUserId: null,
+      calendarMonth: new Date().toISOString(),
+      messages: [],
+      feedbacks: [],
+      taskClaims: {},
+      students: [],
+      dailyTasks: [
+        { id: 't-1', title: 'Revise 1 Spaced Repetition Topic', done: false, claimed: false },
+        { id: 't-2', title: 'Practice 15 MCQs', done: false, claimed: false },
+        { id: 't-3', title: 'Draw 1 labeled diagram', done: false, claimed: false }
+      ],
+      mcqs: [
+        {
+          id: 'mcq-1',
+          question: 'Which of the following organelles is responsible for the synthesis of lipids and detoxification of drugs in a eukaryotic cell?',
+          options: ['Rough endoplasmic reticulum', 'Smooth endoplasmic reticulum', 'Golgi apparatus', 'Lysosome', 'Peroxisome'],
+          answer: 2
+        },
+        {
+          id: 'mcq-2',
+          question: 'Which nitrogenous base is found in RNA but NOT in DNA?',
+          options: ['Adenine', 'Guanine', 'Cytosine', 'Uracil', 'Thymine'],
+          answer: 4
+        },
+        {
+          id: 'mcq-3',
+          question: 'In Sri Lankan A/L Biology, which of the following is the primary site of the light-independent reactions (Calvin cycle) in photosynthesis?',
+          options: ['Thylakoid lumen', 'Thylakoid membrane', 'Stroma of the chloroplast', 'Outer chloroplast membrane', 'Mitochondrial matrix'],
+          answer: 3
+        }
+      ]
+    };
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return JSON.parse(JSON.stringify(defaultState));
+        const parsed = JSON.parse(raw);
+        const merged = { ...JSON.parse(JSON.stringify(defaultState)), ...parsed };
+        if (!Array.isArray(merged.mcqs) || !merged.mcqs.length) {
+          merged.mcqs = JSON.parse(JSON.stringify(defaultState.mcqs));
+        }
+        return merged;
+      } catch {
+        return JSON.parse(JSON.stringify(defaultState));
+      }
+    }
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+    }
+
+    let state = loadState();
+    let selectedSignupAvatar = 'blackpanther';
+    let marksChartInstance = null;
+    let adminUnlocked = false;
+    let activeAdminTab = 'approvals';
+    let editingMcqId = null;
+    let activeMcqTaskId = null;
+    let aiProofTasks = [];
+    let aiProofImageData = '';
+    let introScene, introCamera, introRenderer, introStars, pGeo, pMat, pVelocities = [];
+    const PARTICLE_COUNT = 260;
+    let planetProgress = 0, phase = 'idle', animId = null, soundDelayTimer = null;
+
+    function getCurrentStudent() {
+      return state.students.find(s => s.id === state.currentUserId) || null;
+    }
+    function showToast(msg, type = 'success') {
+      const wrap = document.getElementById('toastContainer');
+      if (!wrap) return;
+      const el = document.createElement('div');
+      el.className = `toast-enter px-4 py-2.5 rounded-xl text-xs font-bold border shadow-lg backdrop-blur-md ${type === 'error' ? 'bg-red-950/90 border-red-500/50 text-red-200' : 'bg-[#052e16]/90 border-[#16a34a]/50 text-[#86efac]'}`;
+      el.textContent = msg;
+      wrap.appendChild(el);
+      setTimeout(() => el.remove(), 3200);
+    }
+
+    // --- THEME, LANGUAGE & COUNTDOWN ---
+    function updateNotifButtonUI() {
+      const btn = document.getElementById('notifToggleBtn');
+      if (!btn) return;
+      if (state.notificationsEnabled) {
+        btn.textContent = state.lang === 'si' ? '🔕 මතක් කිරීම් අක්‍රීය කරන්න' : '🔕 Disable Reminders';
+        btn.className = 'px-3.5 py-2 rounded-xl bg-amber-500/15 border border-amber-400/40 text-xs font-bold text-amber-300 hover:bg-amber-500/25 transition';
+      } else {
+        btn.textContent = state.lang === 'si' ? '🔔 මතක් කිරීම් සක්‍රීය කරන්න' : '🔔 Enable Reminders';
+        btn.className = 'px-3.5 py-2 rounded-xl border border-[#16a34a]/40 text-xs font-bold text-[#4ade80] hover:bg-[#052e16] transition';
+      }
+    }
+    function toggleBrowserNotifications() {
+      if (state.notificationsEnabled) {
+        state.notificationsEnabled = false; saveState(); updateNotifButtonUI();
+        showToast(state.lang === 'si' ? 'මතක් කිරීම් අක්‍රීය කළා' : 'Reminders disabled');
+        return;
+      }
+      if (!('Notification' in window)) {
+        state.notificationsEnabled = true; saveState(); updateNotifButtonUI();
+        return showToast('Reminders enabled (in-app)');
+      }
+      Notification.requestPermission().then(p => {
+        state.notificationsEnabled = (p === 'granted'); saveState(); updateNotifButtonUI();
+        showToast(p === 'granted' ? 'Reminders enabled!' : 'Permission denied');
+        if (p === 'granted') checkAllReminders(true);
+      });
+    }
+    function applyThemeAndLang() {
+      document.documentElement.classList.toggle('light', state.theme === 'light');
+      document.documentElement.classList.toggle('dark', state.theme !== 'light');
+      const lang = state.lang === 'si' ? 'si' : 'en';
+      document.documentElement.lang = lang;
+      const dict = I18N[lang];
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const k = el.getAttribute('data-i18n');
+        if (dict[k]) el.textContent = dict[k];
+      });
+      document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+        const k = el.getAttribute('data-i18n-placeholder');
+        if (dict[k]) el.setAttribute('placeholder', dict[k]);
+      });
+      const langBtn = document.getElementById('langBtn');
+      if (langBtn) langBtn.textContent = lang === 'si' ? 'English' : 'සිංහල';
+      const themeBtn = document.getElementById('themeBtn');
+      if (themeBtn) themeBtn.textContent = lang === 'si' ? (state.theme === 'dark' ? 'අඳුරු' : 'එළිය') : (state.theme === 'dark' ? 'Dark' : 'Light');
+      updateNotifButtonUI();
+    }
+    function toggleLanguage() { state.lang = state.lang === 'si' ? 'en' : 'si'; saveState(); applyThemeAndLang(); }
+    function toggleTheme() { state.theme = state.theme === 'dark' ? 'light' : 'dark'; saveState(); applyThemeAndLang(); renderMarksChart(); }
+    function updateCountdown() {
+      const diff = Math.max(0, new Date('2027-08-01T08:00:00+05:30').getTime() - Date.now());
+      const d = Math.floor(diff / 86400000), h = Math.floor((diff % 86400000) / 3600000), m = Math.floor((diff % 3600000) / 60000), s = Math.floor((diff % 60000) / 1000);
+      document.getElementById('cdDays').textContent = String(d).padStart(3, '0');
+      document.getElementById('cdHours').textContent = String(h).padStart(2, '0');
+      document.getElementById('cdMins').textContent = String(m).padStart(2, '0');
+      document.getElementById('cdSecs').textContent = String(s).padStart(2, '0');
+    }
+    setInterval(updateCountdown, 1000);
+
+    // --- AVATARS & AUTH ---
+    function renderAvatarContent(val) {
+      if (typeof val === 'string' && val.startsWith('data:image')) return `<img src="${val}" alt="Avatar" class="w-full h-full object-cover" />`;
+      return AVATAR_SVGS[val] || AVATAR_SVGS.blackpanther;
+    }
+    function renderSignupAvatars() {
+      const wrap = document.getElementById('signupAvatarPicker');
+      if (!wrap) return;
+      wrap.innerHTML = AVATARS.map(av =>
+        `<button type="button" onclick="selectedSignupAvatar='${av}';renderSignupAvatars()" class="h-11 rounded-full border overflow-hidden p-0.5 transition ${selectedSignupAvatar === av ? 'bg-[#14532d] border-[#16a34a] ring-2 ring-[#16a34a]' : 'bg-black/60 border-[#16a34a]/25'}">${AVATAR_SVGS[av]}</button>`
+      ).join('');
+    }
+    function handleSignupAvatarUpload(e) {
+      const file = e.target.files[0]; if (!file) return;
+      const r = new FileReader();
+      r.onload = () => { selectedSignupAvatar = r.result; showToast('Profile photo ready!'); };
+      r.readAsDataURL(file);
+    }
+    function handleProfileAvatarUpload(e) {
+      const stu = getCurrentStudent(); const file = e.target.files[0];
+      if (!stu || !file) return;
+      const r = new FileReader();
+      r.onload = () => { stu.avatar = r.result; saveState(); renderDashboard(); showToast('Profile picture updated!'); };
+      r.readAsDataURL(file);
+    }
+    function switchAuthTab(tab) {
+      const isIn = tab === 'signin';
+      document.getElementById('signinForm').classList.toggle('hidden', !isIn);
+      document.getElementById('signupForm').classList.toggle('hidden', isIn);
+      document.getElementById('tabSignin').className = `flex-1 py-2 rounded-lg text-xs font-bold transition ${isIn ? 'bg-[#16a34a] text-black' : 'text-[#4ade80]'}`;
+      document.getElementById('tabSignup').className = `flex-1 py-2 rounded-lg text-xs font-bold transition ${!isIn ? 'bg-[#16a34a] text-black' : 'text-[#4ade80]'}`;
+    }
+    function handleSignIn(e) {
+      e.preventDefault();
+      const email = document.getElementById('loginEmail').value.trim().toLowerCase();
+      const pass = document.getElementById('loginPassword').value;
+      const stu = state.students.find(s => s.email.toLowerCase() === email && s.password === pass);
+      if (!stu) return showToast('Invalid email or password', 'error');
+      if (!stu.approved) return showToast('Pending admin approval', 'error');
+      state.currentUserId = stu.id; saveState(); renderAll(); showToast(`Welcome, ${stu.name}!`);
+    }
+    function handleSignUp(e) {
+      e.preventDefault();
+      const name = document.getElementById('regName').value.trim();
+      const email = document.getElementById('regEmail').value.trim().toLowerCase();
+      const password = document.getElementById('regPassword').value;
+      const school = document.getElementById('regSchool').value.trim();
+      const district = document.getElementById('regDistrict').value;
+      const whatsapp = document.getElementById('regWhatsapp').value.trim();
+      if (state.students.some(s => s.email.toLowerCase() === email)) return showToast('Email already exists', 'error');
+      state.students.push({ id: 'stu-' + Date.now(), name, email, password, school, district, whatsapp, avatar: selectedSignupAvatar, approved: false, stars: 0, marks: [], schedules: [], timetable: [] });
+      saveState(); e.target.reset(); switchAuthTab('signin');
+      showToast('Sent for Admin approval!');
+    }
+    function signOut() { state.currentUserId = null; saveState(); renderAll(); }
+
+    // --- DASHBOARD ---
+    function renderAll() {
+      const stu = getCurrentStudent();
+      document.getElementById('page1').classList.toggle('hidden', !!stu);
+      document.getElementById('page2').classList.toggle('hidden', !stu);
+      const mcqPage = document.getElementById('mcqPage');
+      if (mcqPage) mcqPage.classList.add('hidden');
+      const fbBtn = document.getElementById('footerFeedbackBtn');
+      const askBtn = document.getElementById('footerAskAdminBtn');
+      if (fbBtn) { fbBtn.classList.toggle('hidden', !stu); fbBtn.classList.toggle('block', !!stu); }
+      if (askBtn) { askBtn.classList.toggle('hidden', !stu); askBtn.classList.toggle('block', !!stu); }
+      if (stu) renderDashboard();
+    }
+    function renderDashboard() {
+      const stu = getCurrentStudent(); if (!stu) return;
+      const avatarHtml = renderAvatarContent(stu.avatar);
+      const bigAvatar = document.getElementById('profileAvatarDisplay');
+      if (bigAvatar) bigAvatar.innerHTML = avatarHtml;
+      const nameAvatar = document.getElementById('profileNameAvatar');
+      if (nameAvatar) nameAvatar.innerHTML = avatarHtml;
+      document.getElementById('profileName').textContent = stu.name;
+      document.getElementById('profileEmail').textContent = stu.email;
+      document.getElementById('profileStarsBadge').textContent = `⭐ ${stu.stars}`;
+      document.getElementById('profileSchoolBadge').textContent = `🏫 ${stu.school || '-'}`;
+      document.getElementById('profileDistrictBadge').textContent = `📍 ${stu.district || '-'}`;
+      document.getElementById('profileWhatsappBadge').textContent = `📱 ${stu.whatsapp || '-'}`;
+      const bioInput = document.getElementById('profileBioInput');
+      const bioDisplay = document.getElementById('profileBioDisplay');
+      if (bioInput) bioInput.value = stu.bio || '';
+      if (bioDisplay) {
+        if (stu.bio) { bioDisplay.textContent = `"${stu.bio}"`; bioDisplay.classList.remove('hidden'); }
+        else bioDisplay.classList.add('hidden');
+      }
+      const ranked = [...state.students].filter(s => s.approved).sort((a, b) => b.stars - a.stars);
+      const myIdx = ranked.findIndex(s => s.id === stu.id);
+      document.getElementById('profileRankBadge').textContent = myIdx >= 0 ? `🏆 Rank #${myIdx + 1}` : '🏆 #--';
+      document.getElementById('profileAvatarPicker').innerHTML = AVATARS.map(av =>
+        `<button type="button" onclick="changeMyAvatar('${av}')" class="w-9 h-9 rounded-full border overflow-hidden p-0.5 ${stu.avatar === av ? 'bg-[#14532d] border-[#16a34a] ring-2 ring-[#16a34a]' : 'bg-black/60 border-[#16a34a]/25'}">${AVATAR_SVGS[av]}</button>`
+      ).join('');
+      const dateInput = document.getElementById('topicDate');
+      if (dateInput && !dateInput.value) dateInput.value = new Date().toISOString().slice(0, 10);
+      renderSchedules(); renderTasks(); renderMarksChart(); renderLeaderboard(); renderCalendar(); renderTimetable(); renderStudentMessages(); renderStudentFeedbacks();
+    }
+    function changeMyAvatar(av) {
+      const stu = getCurrentStudent(); if (!stu) return;
+      stu.avatar = av; saveState(); renderDashboard(); showToast('Avatar updated!');
+    }
+    function saveStudentBio() {
+      const stu = getCurrentStudent(); if (!stu) return;
+      stu.bio = (document.getElementById('profileBioInput')?.value || '').trim();
+      saveState(); renderDashboard();
+      showToast(state.lang === 'si' ? 'ඔබේ Bio එක සුරකින ලදී!' : 'Bio saved!');
+    }
+    function getStudentTaskClaim(studentId, taskId) {
+      return state.taskClaims?.[studentId]?.[taskId] || { done: false, claimed: false };
+    }
+    function setStudentTaskClaim(studentId, taskId, patch) {
+      if (!state.taskClaims) state.taskClaims = {};
+      if (!state.taskClaims[studentId]) state.taskClaims[studentId] = {};
+      state.taskClaims[studentId][taskId] = { ...getStudentTaskClaim(studentId, taskId), ...patch };
+    }
+    function openMarkingSchemeModal(taskId) {
+      const stu = getCurrentStudent();
+      const task = (state.dailyTasks || []).find(t => t.id === taskId);
+      if (!task || !task.markingScheme || !task.markingScheme.dataUrl) {
+        return showToast('No marking scheme attached for this task.', 'error');
+      }
+      if (stu && !getStudentTaskClaim(stu.id, task.id).claimed) {
+        return showToast('Complete and get this task approved first to unlock the marking scheme.', 'error');
+      }
+      const modal = document.getElementById('markingSchemeModal');
+      const titleEl = document.getElementById('markingSchemeModalTitle');
+      const fileEl = document.getElementById('markingSchemeModalFile');
+      const dlBtn = document.getElementById('markingSchemeDownloadBtn');
+      const body = document.getElementById('markingSchemeModalBody');
+      if (!modal || !body) return;
+      const ms = task.markingScheme;
+      if (titleEl) titleEl.textContent = `📄 Marking Scheme — ${task.title}`;
+      if (fileEl) fileEl.textContent = ms.name || 'marking-scheme';
+      if (dlBtn) {
+        dlBtn.href = ms.dataUrl;
+        dlBtn.download = ms.name || 'marking-scheme';
+      }
+      const isPdf = ms.type === 'application/pdf' || /\.pdf$/i.test(ms.name || '') || ms.dataUrl.startsWith('data:application/pdf');
+      if (isPdf) {
+        body.innerHTML = `<iframe src="${ms.dataUrl}" title="Marking Scheme PDF" class="w-full h-[65vh] rounded-xl border-0 bg-white"></iframe>`;
+      } else {
+        body.innerHTML = `<img src="${ms.dataUrl}" alt="${ms.name || 'Marking Scheme'}" class="max-w-full max-h-[65vh] object-contain rounded-xl" />`;
+      }
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+    function closeMarkingSchemeModal() {
+      const modal = document.getElementById('markingSchemeModal');
+      if (!modal) return;
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      const body = document.getElementById('markingSchemeModalBody');
+      if (body) body.innerHTML = '';
+    }
+    function renderTasks() {
+      const stu = getCurrentStudent();
+      const dashWrap = document.getElementById('dailyTaskList');
+      const modalWrap = document.getElementById('modalDailyTaskList');
+      if (!stu) return;
+      const html = (state.dailyTasks || []).map(t => {
+        const claimed = !!getStudentTaskClaim(stu.id, t.id).claimed;
+        const isMcq = t.id === 't-2' || /mcq/i.test(t.title || '');
+        const hasMarkingScheme = !!(t.markingScheme && t.markingScheme.dataUrl);
+        let actionHtml = '';
+        if (claimed) {
+          actionHtml = `<div class="flex items-center gap-1.5 shrink-0">${hasMarkingScheme ? `<button type="button" onclick="openMarkingSchemeModal('${t.id}')" class="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-300 font-bold text-[10px] hover:bg-amber-500/30 transition shrink-0">📄 Marking Scheme</button>` : ''}<span class="px-2.5 py-1 rounded-lg bg-[#16a34a]/20 border border-[#4ade80]/40 text-[#4ade80] font-bold text-[10px] shrink-0">Claimed</span></div>`;
+        } else if (isMcq) {
+          actionHtml = `<button type="button" onclick="openMcqPage('${t.id}')" class="px-3 py-1 rounded-lg bg-yellow-400 text-black font-bold text-[10px] hover:bg-yellow-300 transition shrink-0">Do</button>`;
+        } else {
+          actionHtml = `<button type="button" onclick="openAiProofModalForTask('${t.id}')" class="px-2.5 py-1 rounded-lg bg-[#16a34a] text-black font-bold text-[10px] hover:bg-[#22c55e] transition shrink-0">🤖 Verify</button>`;
+        }
+        return `<div class="flex items-start justify-between gap-2 p-2.5 rounded-xl bg-black/55 border border-[#16a34a]/25 text-xs">
+          <div class="flex items-start gap-2 min-w-0 flex-1">
+            <span class="text-sm leading-tight mt-0.5 shrink-0">${claimed ? '✅' : '⭐'}</span>
+            <span class="break-words whitespace-normal leading-relaxed ${claimed ? 'line-through opacity-65' : 'font-semibold'}">${t.title}</span>
+          </div>
+          ${actionHtml}
+        </div>`;
+      }).join('') || `<div class="text-xs opacity-60 text-center py-2">No daily tasks.</div>`;
+      if (dashWrap) dashWrap.innerHTML = html;
+      if (modalWrap) modalWrap.innerHTML = html;
+    }
+
+    // --- DEDICATED MCQ PRACTICE PAGE ---
+    function getMcqAttempt(studentId, taskId) {
+      if (!state.mcqAttempts || !studentId || !taskId) return null;
+      return state.mcqAttempts[studentId]?.[taskId] || null;
+    }
+    function saveMcqAttempt(studentId, taskId, attempt) {
+      if (!state.mcqAttempts) state.mcqAttempts = {};
+      if (!state.mcqAttempts[studentId]) state.mcqAttempts[studentId] = {};
+      state.mcqAttempts[studentId][taskId] = attempt;
+    }
+    function openMcqPage(taskId = 't-2') {
+      activeMcqTaskId = taskId;
+      closeDailyTasksModal();
+      document.getElementById('page2').classList.add('hidden');
+      const fbBtn = document.getElementById('footerFeedbackBtn');
+      const askBtn = document.getElementById('footerAskAdminBtn');
+      if (fbBtn) { fbBtn.classList.add('hidden'); fbBtn.classList.remove('block'); }
+      if (askBtn) { askBtn.classList.add('hidden'); askBtn.classList.remove('block'); }
+      const mcqPage = document.getElementById('mcqPage');
+      mcqPage.classList.remove('hidden');
+      renderMcqPage();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    function closeMcqPage() {
+      document.getElementById('mcqPage').classList.add('hidden');
+      document.getElementById('page2').classList.remove('hidden');
+      const stu = getCurrentStudent();
+      const fbBtn = document.getElementById('footerFeedbackBtn');
+      const askBtn = document.getElementById('footerAskAdminBtn');
+      if (fbBtn) { fbBtn.classList.toggle('hidden', !stu); fbBtn.classList.toggle('block', !!stu); }
+      if (askBtn) { askBtn.classList.toggle('hidden', !stu); askBtn.classList.toggle('block', !!stu); }
+      renderDashboard();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    function applyMcqReviewUI(list, attempt) {
+      const banner = document.getElementById('mcqResultBanner');
+      const submitBtn = document.getElementById('mcqSubmitBtn');
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Submitted (Locked)';
+        submitBtn.className = 'px-6 py-3 rounded-xl bg-black/60 border border-[#16a34a]/35 text-[#4ade80]/70 font-black text-sm cursor-not-allowed opacity-75';
+      }
+      list.forEach(q => {
+        const picked = Number(attempt.answers?.[q.id] || 0);
+        const ans = Number(q.answer);
+        const card = document.getElementById(`mcqCard-${q.id}`);
+        if (card) {
+          card.classList.remove('border-[#16a34a]/25', 'border-[#4ade80]', 'border-red-500/70', 'border-amber-400/80');
+          card.classList.add(picked === ans ? 'border-[#4ade80]' : 'border-red-500/70');
+        }
+        for (let i = 1; i <= 5; i++) {
+          const lbl = document.getElementById(`mcqOpt-${q.id}-${i}`);
+          const radio = document.querySelector(`input[name="mcq_${q.id}"][value="${i}"]`);
+          if (radio) {
+            radio.checked = (i === picked);
+            radio.disabled = true;
+          }
+          if (!lbl) continue;
+          lbl.classList.remove('border-[#4ade80]', 'bg-[#052e16]/80', 'border-red-500', 'bg-red-950/70', 'hover:border-[#4ade80]/60', 'cursor-pointer');
+          lbl.classList.add('cursor-default');
+          if (i === ans) lbl.classList.add('border-[#4ade80]', 'bg-[#052e16]/80');
+          else if (i === picked && picked !== ans) lbl.classList.add('border-red-500', 'bg-red-950/70');
+        }
+      });
+      document.getElementById('mcqScoreText').textContent = `Score: ${attempt.score} / ${attempt.total}`;
+      document.getElementById('mcqScoreSub').textContent = '🔒 Answers are permanently locked. You can review the correct (green) and wrong (red) answers below.';
+      banner.classList.remove('hidden');
+    }
+    function renderMcqPage() {
+      const stu = getCurrentStudent();
+      const container = document.getElementById('mcqQuestionsContainer');
+      const badge = document.getElementById('mcqCountBadge');
+      const submitBtn = document.getElementById('mcqSubmitBtn');
+      const banner = document.getElementById('mcqResultBanner');
+      const list = state.mcqs || [];
+      if (badge) badge.textContent = `${list.length} Question${list.length === 1 ? '' : 's'}`;
+      if (!list.length) {
+        container.innerHTML = `<div class="glass-card p-6 rounded-3xl text-center text-xs opacity-70">No MCQs added yet. Ask the admin to add questions in the MCQ Bank.</div>`;
+        if (submitBtn) submitBtn.disabled = true;
+        if (banner) banner.classList.add('hidden');
+        return;
+      }
+      container.innerHTML = list.map((q, qi) => `
+        <div id="mcqCard-${q.id}" class="glass-card p-5 rounded-3xl space-y-3 border border-[#16a34a]/25">
+          <div class="font-bold text-sm leading-relaxed">
+            <span class="text-[#4ade80] mr-1.5">${qi + 1}.</span>${q.question}
+          </div>
+          <div class="space-y-2">
+            ${(q.options || []).slice(0, 5).map((opt, oi) => {
+              const num = oi + 1;
+              return `<label id="mcqOpt-${q.id}-${num}" class="flex items-center gap-3 p-3 rounded-xl bg-black/50 border border-[#16a34a]/20 cursor-pointer hover:border-[#4ade80]/60 transition text-xs">
+                <input type="radio" name="mcq_${q.id}" value="${num}" class="accent-[#16a34a] w-4 h-4 shrink-0" />
+                <span class="font-mono font-bold text-[#4ade80]">(${num})</span>
+                <span class="flex-1">${opt}</span>
+              </label>`;
+            }).join('')}
+          </div>
+        </div>
+      `).join('');
+      const attempt = stu ? getMcqAttempt(stu.id, activeMcqTaskId) : null;
+      if (attempt && attempt.submitted) {
+        applyMcqReviewUI(list, attempt);
+      } else {
+        if (banner) banner.classList.add('hidden');
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Submit Answers';
+          submitBtn.className = 'px-6 py-3 rounded-xl bg-[#16a34a] text-black font-black text-sm hover:bg-[#22c55e] transition';
+        }
+      }
+    }
+    function submitMcqQuiz(e) {
+      e.preventDefault();
+      const stu = getCurrentStudent();
+      const list = state.mcqs || [];
+      if (!list.length) return;
+      if (stu && getMcqAttempt(stu.id, activeMcqTaskId)?.submitted) {
+        return showToast('You have already submitted these answers!', 'error');
+      }
+      const answers = {};
+      let unansweredCount = 0;
+      let firstUnansweredCard = null;
+      list.forEach(q => {
+        const pickedEl = document.querySelector(`input[name="mcq_${q.id}"]:checked`);
+        const card = document.getElementById(`mcqCard-${q.id}`);
+        if (!pickedEl) {
+          unansweredCount += 1;
+          if (!firstUnansweredCard) firstUnansweredCard = card;
+          if (card) {
+            card.classList.remove('border-[#16a34a]/25');
+            card.classList.add('border-amber-400/80');
+          }
+        } else {
+          answers[q.id] = Number(pickedEl.value);
+          if (card) {
+            card.classList.remove('border-amber-400/80');
+            card.classList.add('border-[#16a34a]/25');
+          }
+        }
+      });
+      if (unansweredCount > 0) {
+        showToast(`Please answer all questions before submitting! (${unansweredCount} remaining)`, 'error');
+        if (firstUnansweredCard) firstUnansweredCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+      let correct = 0;
+      list.forEach(q => {
+        if (Number(answers[q.id]) === Number(q.answer)) correct += 1;
+      });
+      const attempt = { submitted: true, answers, score: correct, total: list.length, submittedAt: new Date().toLocaleString() };
+      if (stu && activeMcqTaskId) {
+        saveMcqAttempt(stu.id, activeMcqTaskId, attempt);
+        const claim = getStudentTaskClaim(stu.id, activeMcqTaskId);
+        if (!claim.claimed) {
+          setStudentTaskClaim(stu.id, activeMcqTaskId, { done: true, claimed: true });
+          stu.stars += 1;
+          showToast('MCQ submitted! +1 ⭐');
+        } else {
+          showToast('MCQ submitted and locked!');
+        }
+        saveState();
+      }
+      applyMcqReviewUI(list, attempt);
+      document.getElementById('mcqResultBanner').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    function openDailyTasksModal() { renderTasks(); const m = document.getElementById('dailyTasksModal'); m.classList.remove('hidden'); m.classList.add('flex'); }
+    function closeDailyTasksModal() { const m = document.getElementById('dailyTasksModal'); if (!m) return; m.classList.add('hidden'); m.classList.remove('flex'); }
+    function openAdminModal() { const m = document.getElementById('adminModal'); document.getElementById('adminLockForm').classList.toggle('hidden', adminUnlocked); document.getElementById('adminBody').classList.toggle('hidden', !adminUnlocked); if (adminUnlocked) { switchAdminTab(activeAdminTab); renderAdmin(); } m.classList.remove('hidden'); m.classList.add('flex'); }
+    function closeAdminModal() { const m = document.getElementById('adminModal'); m.classList.add('hidden'); m.classList.remove('flex'); }
+    function verifyAdmin(e) {
+      e.preventDefault(); const input = document.getElementById('adminPassInput');
+      if (input.value !== ADMIN_PASS) return showToast('Invalid admin password', 'error');
+      adminUnlocked = true; input.value = ''; document.getElementById('adminLockForm').classList.add('hidden'); document.getElementById('adminBody').classList.remove('hidden'); switchAdminTab(activeAdminTab); renderAdmin(); showToast('Admin Console unlocked!');
+    }
+    function switchAdminTab(tab) {
+      activeAdminTab = tab;
+      document.querySelectorAll('.admin-tab-panel').forEach(p => p.classList.add('hidden'));
+      const panel = document.getElementById(`adminTab-${tab}`);
+      if (panel) panel.classList.remove('hidden');
+      document.querySelectorAll('.admin-tab-btn').forEach(b => {
+        const isActive = b.getAttribute('data-tab') === tab;
+        b.className = isActive
+          ? 'admin-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold border transition bg-[#16a34a] text-black border-[#4ade80]'
+          : 'admin-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold border transition bg-black/60 text-[#4ade80] border-[#16a34a]/35 hover:bg-[#052e16]';
+      });
+    }
+    function adminAddMcq(e) {
+      e.preventDefault();
+      const question = document.getElementById('adminMcqQ').value.trim();
+      const options = [1, 2, 3, 4, 5].map(i => document.getElementById(`adminMcqOpt${i}`).value.trim());
+      const answer = Number(document.getElementById('adminMcqAnswer').value);
+      if (!question || options.some(o => !o)) return showToast('Fill question and all 5 options', 'error');
+      (state.mcqs = state.mcqs || []).push({ id: 'mcq-' + Date.now(), question, options, answer });
+      saveState();
+      e.target.reset();
+      renderAdmin();
+      showToast('MCQ added to bank!');
+    }
+    function adminDeleteMcq(id) {
+      if (editingMcqId === id) editingMcqId = null;
+      state.mcqs = (state.mcqs || []).filter(m => m.id !== id);
+      saveState();
+      renderAdmin();
+      showToast('MCQ deleted');
+    }
+    function adminStartEditMcq(id) {
+      editingMcqId = (editingMcqId === id) ? null : id;
+      renderAdmin();
+    }
+    function adminCancelEditMcq() {
+      editingMcqId = null;
+      renderAdmin();
+    }
+    function adminSaveEditMcq(id) {
+      const m = (state.mcqs || []).find(item => item.id === id);
+      if (!m) return;
+      const q = (document.getElementById(`editMcqQ-${id}`)?.value || '').trim();
+      const opts = [1, 2, 3, 4, 5].map(i => (document.getElementById(`editMcqOpt-${id}-${i}`)?.value || '').trim());
+      const ans = Number(document.getElementById(`editMcqAns-${id}`)?.value);
+      if (!q || opts.some(o => !o) || !(ans >= 1 && ans <= 5)) {
+        return showToast('Fill the question, all 5 options, and correct option', 'error');
+      }
+      m.question = q;
+      m.options = opts;
+      m.answer = ans;
+      editingMcqId = null;
+      saveState();
+      renderAdmin();
+      showToast('MCQ updated successfully!');
+    }
+    function normalizeImportedMcqs(arr) {
+      if (!Array.isArray(arr)) return [];
+      return arr.map((item, idx) => {
+        const question = String(item.question || '').trim();
+        const options = Array.isArray(item.options) ? item.options.slice(0, 5).map(o => String(o).trim()) : [];
+        const answer = Number(item.answer);
+        if (!question || options.length !== 5 || options.some(o => !o) || !(answer >= 1 && answer <= 5)) return null;
+        return { id: 'mcq-' + Date.now() + '-' + idx, question, options, answer };
+      }).filter(Boolean);
+    }
+    function adminImportMcqText() {
+      const raw = (document.getElementById('adminMcqBulkJson').value || '').trim();
+      if (!raw) return showToast('Paste JSON array first', 'error');
+      try {
+        const valid = normalizeImportedMcqs(JSON.parse(raw));
+        if (!valid.length) return showToast('No valid 5-option MCQs found', 'error');
+        state.mcqs = (state.mcqs || []).concat(valid);
+        saveState();
+        document.getElementById('adminMcqBulkJson').value = '';
+        renderAdmin();
+        showToast(`Imported ${valid.length} MCQ(s)!`);
+      } catch {
+        showToast('Invalid JSON format', 'error');
+      }
+    }
+    function adminImportMcqFile(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const r = new FileReader();
+      r.onload = () => {
+        try {
+          const valid = normalizeImportedMcqs(JSON.parse(String(r.result || '')));
+          if (!valid.length) return showToast('No valid 5-option MCQs in file', 'error');
+          state.mcqs = (state.mcqs || []).concat(valid);
+          saveState();
+          renderAdmin();
+          showToast(`Imported ${valid.length} MCQ(s) from file!`);
+        } catch {
+          showToast('Invalid JSON file', 'error');
+        }
+        e.target.value = '';
+      };
+      r.readAsText(file);
+    }
+    let aiMcqImages = { 1: '', 2: '' };
+    let aiMcqMediaRecorder = null;
+    let aiMcqAudioChunks = [];
+    let aiMcqAudioData = '';
+    let aiMcqListening = false;
+    function resetAiMcqVoiceBtn() {
+      const btn = document.getElementById('aiMcqVoiceBtn');
+      aiMcqListening = false;
+      if (btn) {
+        btn.textContent = '🎤 Record Voice (Gemini AI)';
+        btn.className = 'px-3 py-1.5 rounded-lg bg-[#052e16] border border-[#4ade80]/50 text-[11px] font-bold text-[#4ade80] hover:bg-[#14532d] transition';
+      }
+    }
+    function clearAiMcqAudio() {
+      aiMcqAudioData = '';
+      const wrap = document.getElementById('aiMcqAudioWrap');
+      const player = document.getElementById('aiMcqAudioPlayer');
+      if (player) player.src = '';
+      if (wrap) wrap.classList.add('hidden');
+    }
+    async function toggleAiMcqVoice() {
+      const btn = document.getElementById('aiMcqVoiceBtn');
+      if (aiMcqListening && aiMcqMediaRecorder) {
+        aiMcqMediaRecorder.stop();
+        return;
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        return showToast('Microphone recording is not supported in this browser.', 'error');
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        aiMcqAudioChunks = [];
+        const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/mp4';
+        aiMcqMediaRecorder = new MediaRecorder(stream, { mimeType });
+        aiMcqMediaRecorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) aiMcqAudioChunks.push(e.data);
+        };
+        aiMcqMediaRecorder.onstop = () => {
+          stream.getTracks().forEach(t => t.stop());
+          const blob = new Blob(aiMcqAudioChunks, { type: mimeType });
+          const reader = new FileReader();
+          reader.onload = () => {
+            aiMcqAudioData = String(reader.result || '');
+            const wrap = document.getElementById('aiMcqAudioWrap');
+            const player = document.getElementById('aiMcqAudioPlayer');
+            if (player) player.src = aiMcqAudioData;
+            if (wrap) wrap.classList.remove('hidden');
+            showToast('🎧 Voice recorded! Click "Extract & Upload MCQs".');
+          };
+          reader.readAsDataURL(blob);
+          resetAiMcqVoiceBtn();
+        };
+        aiMcqMediaRecorder.start();
+        aiMcqListening = true;
+        if (btn) {
+          btn.textContent = '⏹ Stop Recording';
+          btn.className = 'px-3 py-1.5 rounded-lg bg-red-600/80 border border-red-400 text-[11px] font-bold text-white transition animate-pulse';
+        }
+        showToast('🎤 Recording Sinhala voice for Gemini AI...');
+      } catch (err) {
+        resetAiMcqVoiceBtn();
+        showToast('Microphone access denied! Allow mic permission in browser.', 'error');
+      }
+    }
+    function handleAiMcqImgSelect(e, slot) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const r = new FileReader();
+      r.onload = () => {
+        aiMcqImages[slot] = String(r.result || '');
+        const lbl = document.getElementById(`aiMcqImg${slot}Label`);
+        if (lbl) lbl.textContent = `✅ Photo ${slot}: ${file.name}`;
+      };
+      r.readAsDataURL(file);
+    }
+    async function adminAiExtractMcqs() {
+      const statusEl = document.getElementById('aiExtractMcqStatus');
+      const btn = document.getElementById('aiExtractMcqBtn');
+      const voiceText = (document.getElementById('aiMcqVoiceText')?.value || '').trim();
+      if (!aiMcqImages[1] && !aiMcqImages[2] && !voiceText && !aiMcqAudioData) {
+        return showToast('Record a voice clip, upload a photo, or type MCQs in Sinhala first!', 'error');
+      }
+      if (aiMcqListening && aiMcqMediaRecorder) aiMcqMediaRecorder.stop();
+      const apiKey = (document.getElementById('geminiApiKeyInput')?.value || localStorage.getItem('biodays_gemini_key') || '').trim();
+      if (!apiKey) {
+        if (statusEl) statusEl.textContent = '⚠️ Paste your Gemini API Key above first!';
+        return showToast('Please enter your Gemini API Key above', 'error');
+      }
+      if (btn) btn.disabled = true;
+      if (statusEl) statusEl.textContent = '🤖 Listening to Sinhala audio & analyzing with Gemini AI...';
+      try {
+        const parts = [{
+          text: `You are an expert Sri Lankan A/L Biology MCQ extractor who understands both Sinhala and English fluently. Examine the provided audio recording (if attached), image(s), and/or transcript. The user may dictate questions sequentially in Sinhala like "පළවෙනි ප්‍රශ්නෙ ... උත්තර පහ ... හරි උත්තරේ ... දෙවෙනි ප්‍රශ්නෙ ...". Listen carefully to the Sinhala voice audio, extract ALL 5-option MCQs clearly in their original language (Sinhala/English), and determine the correct answer option number (1 to 5). Return ONLY a valid JSON array with this exact schema: [{"question":"...","options":["opt1","opt2","opt3","opt4","opt5"],"answer":1}]. Do not include markdown or extra text.${voiceText ? `\n\nExtra Text:\n${voiceText}` : ''}`
+        }];
+        if (aiMcqAudioData) {
+          const [meta, b64] = aiMcqAudioData.split(',');
+          const mimeType = (meta.match(/data:(.*);base64/) || [])[1] || 'audio/webm';
+          parts.push({ inlineData: { mimeType, data: b64 } });
+        }
+        [1, 2].forEach(slot => {
+          if (aiMcqImages[slot]) {
+            const [meta, b64] = aiMcqImages[slot].split(',');
+            const mimeType = (meta.match(/data:(.*);base64/) || [])[1] || 'image/jpeg';
+            parts.push({ inlineData: { mimeType, data: b64 } });
+          }
+        });
+        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts }],
+            generationConfig: { responseMimeType: 'application/json' }
+          })
+        });
+        const data = await resp.json();
+        if (!resp.ok || data?.error) {
+          const errMsg = data?.error?.message || `HTTP ${resp.status}`;
+          if (statusEl) statusEl.textContent = `❌ Gemini Error: ${errMsg}`;
+          showToast(`Gemini Error: ${errMsg}`, 'error');
+          if (btn) btn.disabled = false;
+          return;
+        }
+        const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+        const valid = normalizeImportedMcqs(JSON.parse(txt));
+        if (!valid.length) {
+          if (statusEl) statusEl.textContent = '❌ No valid 5-option MCQs found.';
+          showToast('AI could not extract valid 5-option MCQs', 'error');
+        } else {
+          state.mcqs = (state.mcqs || []).concat(valid);
+          saveState();
+          renderAdmin();
+          aiMcqImages = { 1: '', 2: '' };
+          clearAiMcqAudio();
+          const l1 = document.getElementById('aiMcqImg1Label'); if (l1) l1.textContent = '📷 Photo 1 (Questions)';
+          const l2 = document.getElementById('aiMcqImg2Label'); if (l2) l2.textContent = '📷 Photo 2 (Answers / More)';
+          const i1 = document.getElementById('aiMcqImg1'); if (i1) i1.value = '';
+          const i2 = document.getElementById('aiMcqImg2'); if (i2) i2.value = '';
+          const vt = document.getElementById('aiMcqVoiceText'); if (vt) vt.value = '';
+          if (statusEl) statusEl.textContent = `✅ Extracted & uploaded ${valid.length} MCQ(s)!`;
+          showToast(`🤖 Added ${valid.length} MCQ(s) to bank!`);
+        }
+      } catch (err) {
+        if (statusEl) statusEl.textContent = `❌ AI extraction failed: ${err?.message || 'Check API key / internet'}`;
+        showToast('AI extraction failed', 'error');
+      }
+      if (btn) btn.disabled = false;
+    }
+    function saveGeminiApiKey(val) {
+      localStorage.setItem('biodays_gemini_key', (val || '').trim());
+      if (val && val.trim()) showToast('Gemini API Key saved!');
+    }
+    function approveStudent(id, approve) { const idx = state.students.findIndex(s => s.id === id); if (idx === -1) return; if (approve) state.students[idx].approved = true; else state.students.splice(idx, 1); saveState(); renderAdmin(); renderLeaderboard(); }
+    function adminForceLogoutStudent(id) {
+      const stu = state.students.find(s => s.id === id);
+      if (!stu) return;
+      if (state.currentUserId === id) {
+        state.currentUserId = null;
+      }
+      saveState();
+      renderAll();
+      renderAdmin();
+      showToast(`Logged out ${stu.name}.`);
+    }
+    function adminKickStudent(id) {
+      const stu = state.students.find(s => s.id === id);
+      if (!stu) return;
+      stu.approved = false;
+      if (state.currentUserId === id) {
+        state.currentUserId = null;
+      }
+      saveState();
+      renderAll();
+      renderAdmin();
+      renderLeaderboard();
+      showToast(`${stu.name} was kicked out from the website.`, 'error');
+    }
+    function adminDeleteStudent(id) {
+      const idx = state.students.findIndex(s => s.id === id);
+      if (idx === -1) return;
+      const name = state.students[idx].name;
+      state.students.splice(idx, 1);
+      if (state.currentUserId === id) {
+        state.currentUserId = null;
+      }
+      saveState();
+      renderAll();
+      renderAdmin();
+      renderLeaderboard();
+      showToast(`Deleted profile: ${name}.`, 'error');
+    }
+    function adminAddTask(e) { e.preventDefault(); const input = document.getElementById('adminNewTaskInput'); if (!input.value.trim()) return; state.dailyTasks.push({ id: 't-' + Date.now(), title: input.value.trim(), done: false, claimed: false }); input.value = ''; saveState(); renderAdmin(); renderTasks(); }
+    function adminDeleteTask(id) { state.dailyTasks = state.dailyTasks.filter(t => t.id !== id); saveState(); renderAdmin(); renderTasks(); }
+    function adminUploadTaskMarkingScheme(event, taskId) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const task = state.dailyTasks.find(t => t.id === taskId);
+      if (!task) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        task.markingScheme = { name: file.name, type: file.type, dataUrl: reader.result };
+        saveState();
+        renderAdmin();
+        renderTasks();
+        showToast(`Marking scheme attached: ${file.name}`);
+      };
+      reader.readAsDataURL(file);
+    }
+    function adminRemoveTaskMarkingScheme(taskId) {
+      const task = state.dailyTasks.find(t => t.id === taskId);
+      if (!task) return;
+      delete task.markingScheme;
+      saveState();
+      renderAdmin();
+      renderTasks();
+      showToast('Marking scheme removed');
+    }
+    function adminUpdateMarks(studentId) {
+      const stu = state.students.find(s => s.id === studentId), input = document.getElementById(`marksInput-${studentId}`);
+      const nums = input.value.split(',').map(v => Number(v.trim())).filter(n => !Number.isNaN(n) && n >= 0 && n <= 100);
+      if (!nums.length) return showToast('Enter valid marks (0-100)', 'error');
+      stu.marks = nums.map((score, i) => ({ label: `P${i + 1}`, score })); saveState(); renderMarksChart(); showToast(`Updated marks for ${stu.name}`);
+    }
+    function adminSaveSingleMark(e) {
+      e.preventDefault();
+      const studentId = document.getElementById('adminMarkStudentSelect')?.value;
+      const paperName = (document.getElementById('adminMarkPaperName')?.value || '').trim();
+      const score = Number(document.getElementById('adminMarkScore')?.value);
+      const stu = state.students.find(s => s.id === studentId);
+      if (!stu) return showToast('Select a student', 'error');
+      if (!paperName) return showToast('Enter a paper name', 'error');
+      if (Number.isNaN(score) || score < 0 || score > 100) return showToast('Enter valid marks (0-100)', 'error');
+      if (!Array.isArray(stu.marks)) stu.marks = [];
+      const existing = stu.marks.find(m => m.label.toLowerCase() === paperName.toLowerCase());
+      if (existing) existing.score = score;
+      else stu.marks.push({ label: paperName, score });
+      saveState();
+      document.getElementById('adminMarkScore').value = '';
+      renderAdmin();
+      renderMarksChart();
+      showToast(`Saved ${paperName}: ${score}% for ${stu.name}`);
+    }
+    let aiTaskMediaRecorder = null;
+    let aiTaskAudioChunks = [];
+    let aiTaskRecordingId = null;
+
+    async function toggleAdminTaskVoice(taskId) {
+      if (aiTaskRecordingId === taskId && aiTaskMediaRecorder) {
+        aiTaskMediaRecorder.stop();
+        return;
+      }
+      if (aiTaskMediaRecorder && aiTaskMediaRecorder.state === 'recording') {
+        aiTaskMediaRecorder.stop();
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        return showToast('Microphone recording is not supported in this browser.', 'error');
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        aiTaskAudioChunks = [];
+        const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/mp4';
+        aiTaskMediaRecorder = new MediaRecorder(stream, { mimeType });
+        aiTaskRecordingId = taskId;
+        aiTaskMediaRecorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) aiTaskAudioChunks.push(e.data);
+        };
+        aiTaskMediaRecorder.onstop = async () => {
+          stream.getTracks().forEach(t => t.stop());
+          const stoppedId = taskId;
+          aiTaskRecordingId = null;
+          renderAdmin();
+          const blob = new Blob(aiTaskAudioChunks, { type: mimeType });
+          const reader = new FileReader();
+          reader.onload = async () => {
+            await extractAdminTaskVoiceRule(stoppedId, String(reader.result || ''));
+          };
+          reader.readAsDataURL(blob);
+        };
+        aiTaskMediaRecorder.start();
+        renderAdmin();
+        showToast('🎤 Recording Sinhala AI check instructions...');
+      } catch {
+        aiTaskRecordingId = null;
+        renderAdmin();
+        showToast('Microphone access denied!', 'error');
+      }
+    }
+
+    async function extractAdminTaskVoiceRule(taskId, audioDataUrl) {
+      const task = state.dailyTasks.find(t => t.id === taskId);
+      if (!task || !audioDataUrl) return;
+      const apiKey = (document.getElementById('geminiApiKeyInput')?.value || localStorage.getItem('biodays_gemini_key') || '').trim();
+      if (!apiKey) {
+        return showToast('Paste your Gemini API Key in MCQ Bank tab first!', 'error');
+      }
+      showToast('🤖 Gemini AI is understanding your voice rule...');
+      try {
+        const [meta, b64] = audioDataUrl.split(',');
+        const mimeType = (meta.match(/data:(.*);base64/) || [])[1] || 'audio/webm';
+        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{
+              parts: [
+                { text: `You are helping a Sri Lankan A/L Biology Admin configure an AI task verifier. Listen to this Sinhala/English voice message explaining what students must show in their proof photo for the task "${task.title}". Summarize it into clear, specific verification criteria in the original language (Sinhala or English). Reply with ONLY the concise rule text.` },
+                { inlineData: { mimeType, data: b64 } }
+              ]
+            }]
+          })
+        });
+        const data = await resp.json();
+        const ruleText = (data?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+        if (ruleText) {
+          task.aiRule = ruleText;
+          saveState();
+          renderAdmin();
+          showToast('✅ AI verification rule saved from voice!');
+        } else {
+          showToast('Could not extract rule from audio.', 'error');
+        }
+      } catch {
+        showToast('Failed to process voice rule with Gemini AI.', 'error');
+      }
+    }
+
+    function saveAdminTaskRuleText(taskId) {
+      const task = state.dailyTasks.find(t => t.id === taskId);
+      const input = document.getElementById(`adminTaskRule-${taskId}`);
+      if (!task || !input) return;
+      task.aiRule = input.value.trim();
+      saveState();
+      showToast('AI rule updated!');
+    }
+
+    function renderAdmin() {
+      const pending = state.students.filter(s => !s.approved);
+      const approved = state.students.filter(s => s.approved);
+      document.getElementById('adminPendingList').innerHTML = pending.length ? pending.map(s => `<div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-black/50 border border-[#16a34a]/25 text-xs"><span><strong>${s.name}</strong> (${s.email})</span><div class="flex gap-1.5"><button type="button" onclick="approveStudent('${s.id}', true)" class="px-2.5 py-1 rounded-lg bg-[#16a34a] text-black font-bold">Approve</button><button type="button" onclick="approveStudent('${s.id}', false)" class="px-2.5 py-1 rounded-lg bg-red-600/80 text-white font-bold">Reject</button></div></div>`).join('') : `<div class="text-xs opacity-60">No pending approvals.</div>`;
+      const stuBadge = document.getElementById('adminTotalStudentsBadge');
+      if (stuBadge) stuBadge.textContent = `${state.students.length} Student${state.students.length === 1 ? '' : 's'}`;
+      const stuList = document.getElementById('adminStudentsList');
+      if (stuList) {
+        stuList.innerHTML = state.students.length ? state.students.map(s => `
+          <div class="p-3.5 rounded-2xl bg-black/55 border ${s.approved ? 'border-[#16a34a]/35' : 'border-amber-400/50'} text-xs space-y-2.5">
+            <div class="flex items-center gap-3">
+              <div class="w-12 h-12 rounded-full overflow-hidden border-2 border-[#4ade80]/70 shrink-0 bg-black">
+                ${renderAvatarContent(s.avatar)}
+              </div>
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <strong class="text-sm text-[#4ade80] truncate">${s.name}</strong>
+                  <span class="px-1.5 py-0.5 rounded-full text-[9px] font-black ${s.approved ? 'bg-[#16a34a]/20 text-[#4ade80]' : 'bg-amber-500/20 text-amber-300'}">${s.approved ? 'Approved' : 'Pending'}</span>
+                </div>
+                <div class="text-[11px] opacity-75 truncate">${s.email}</div>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 gap-1 text-[11px] bg-black/45 p-2.5 rounded-xl border border-[#16a34a]/15">
+              <div><span class="opacity-65">Password:</span> <strong class="font-mono text-amber-300">${s.password || '-'}</strong></div>
+              <div><span class="opacity-65">School:</span> <strong>${s.school || '-'}</strong></div>
+              <div><span class="opacity-65">District:</span> <strong>${s.district || '-'}</strong></div>
+              <div><span class="opacity-65">WhatsApp:</span> <strong>${s.whatsapp || '-'}</strong></div>
+              <div><span class="opacity-65">Stars:</span> <strong class="text-amber-300">⭐ ${s.stars || 0}</strong> &nbsp;|&nbsp; <span class="opacity-65">Papers:</span> <strong>${(s.marks || []).length}</strong></div>
+              <div><span class="opacity-65">Dream / Bio:</span> <span class="italic text-emerald-100/90">${s.bio ? `"${s.bio}"` : '-'}</span></div>
+            </div>
+            <div class="flex flex-wrap gap-1.5 pt-1">
+              <button type="button" onclick="adminForceLogoutStudent('${s.id}')" class="flex-1 px-2.5 py-1.5 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-300 font-bold text-[10px] hover:bg-amber-500/30 transition">Log Out</button>
+              <button type="button" onclick="adminKickStudent('${s.id}')" class="flex-1 px-2.5 py-1.5 rounded-lg bg-orange-600/25 border border-orange-400/50 text-orange-300 font-bold text-[10px] hover:bg-orange-600/40 transition">Kick Out</button>
+              <button type="button" onclick="adminDeleteStudent('${s.id}')" class="flex-1 px-2.5 py-1.5 rounded-lg bg-red-600/25 border border-red-400/50 text-red-300 font-bold text-[10px] hover:bg-red-600/40 transition">Delete</button>
+            </div>
+          </div>
+        `).join('') : `<div class="text-xs opacity-60">No students registered yet.</div>`;
+      }
+      document.getElementById('adminTaskList').innerHTML = state.dailyTasks.map(t => {
+        const isRec = aiTaskRecordingId === t.id;
+        const ms = t.markingScheme;
+        return `<div class="p-3 rounded-xl bg-black/50 border border-[#16a34a]/25 text-xs space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-[#4ade80]">${t.title}</span>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" onclick="toggleAdminTaskVoice('${t.id}')" class="px-2.5 py-1 rounded-lg border text-[10px] font-bold transition ${isRec ? 'bg-red-600/85 border-red-400 text-white animate-pulse' : 'bg-[#052e16] border-[#4ade80]/50 text-[#4ade80] hover:bg-[#14532d]'}">${isRec ? '⏹ Stop Recording' : '🎤 Voice Rule'}</button>
+              <button type="button" onclick="adminDeleteTask('${t.id}')" class="text-red-300 font-bold px-1">✕</button>
+            </div>
+          </div>
+          <div class="flex gap-2">
+            <input id="adminTaskRule-${t.id}" type="text" value="${String(t.aiRule || '').replace(/"/g, '&quot;')}" placeholder="🤖 AI Check Rule (Record Sinhala voice above or type here)..." class="flex-1 px-2.5 py-1.5 rounded-lg bg-black/75 border border-[#16a34a]/30 text-[11px] focus:outline-none focus:border-[#4ade80]" />
+            <button type="button" onclick="saveAdminTaskRuleText('${t.id}')" class="px-2.5 py-1.5 rounded-lg bg-[#16a34a] text-black font-bold text-[10px] hover:bg-[#22c55e] shrink-0">Save</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 pt-1">
+            <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#052e16] border border-[#16a34a]/45 text-[10px] font-bold text-[#4ade80] cursor-pointer hover:bg-[#14532d] transition">
+              <span>${ms ? '📄 Replace Marking Scheme' : '📄 Add Marking Scheme'}</span>
+              <input type="file" accept="image/*,.pdf,application/pdf" onchange="adminUploadTaskMarkingScheme(event, '${t.id}')" class="hidden" />
+            </label>
+            ${ms ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[10px] font-semibold max-w-full">
+              <span class="truncate">📄 Marking Scheme Attached: ${ms.name}</span>
+              <button type="button" onclick="adminRemoveTaskMarkingScheme('${t.id}')" class="text-red-300 hover:text-red-200 font-bold shrink-0">✕ Remove</button>
+            </span>` : ''}
+          </div>
+        </div>`;
+      }).join('');
+      const sel = document.getElementById('adminMarkStudentSelect');
+      if (sel) {
+        const prev = sel.value;
+        sel.innerHTML = approved.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+        if (prev && approved.some(s => s.id === prev)) sel.value = prev;
+      }
+      document.getElementById('adminMarksList').innerHTML = approved.map(s => {
+        const marks = s.marks || [];
+        const zeroCount = marks.filter(m => Number(m.score) === 0).length;
+        const warnHtml = zeroCount > 3 ? `<span class="px-2 py-0.5 rounded-full bg-red-950/90 border border-red-500/70 text-red-200 text-[10px] font-black">🚨 Do your papers (${zeroCount} zeros)</span>` : '';
+        return `<div class="p-2.5 rounded-xl bg-black/50 border border-[#16a34a]/20 text-xs space-y-1">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <strong>${s.name}</strong>
+            ${warnHtml}
+          </div>
+          <div class="text-[11px] opacity-80">${marks.length ? marks.map(m => `${m.label}: <strong class="${Number(m.score) === 0 ? 'text-red-400' : 'text-[#4ade80]'}">${m.score}%</strong>`).join(' • ') : 'No marks yet'}</div>
+        </div>`;
+      }).join('') || `<div class="text-xs opacity-60">No approved students.</div>`;
+      document.getElementById('adminMessagesList').innerHTML = (state.messages || []).length ? state.messages.map(m => `<div class="p-3 rounded-xl bg-black/50 border border-[#16a34a]/25 text-xs space-y-2"><div class="flex justify-between opacity-70 text-[10px]"><strong>${m.studentName}</strong><span>${m.createdAt}</span></div><p>${m.text}</p><div class="flex gap-2"><input id="adminReplyInput-${m.id}" type="text" value="${String(m.reply || '').replace(/"/g, '&quot;')}" placeholder="Write reply..." class="flex-1 px-2.5 py-1.5 rounded-lg bg-black/75 border border-[#16a34a]/30 text-[11px]" /><button type="button" onclick="adminReplyToMessage('${m.id}')" class="px-3 py-1.5 rounded-lg bg-[#16a34a] text-black font-bold text-[10px]">Reply</button></div></div>`).join('') : `<div class="text-xs opacity-60">No messages.</div>`;
+      document.getElementById('adminFeedbackList').innerHTML = (state.feedbacks || []).length ? state.feedbacks.map(f => `<div class="p-3 rounded-xl bg-black/50 border border-[#16a34a]/25 text-xs space-y-2"><div class="flex justify-between opacity-70 text-[10px]"><strong>${f.studentName} • ${f.type}</strong><span>${f.createdAt}</span></div><p>${f.text}</p><div class="flex gap-2"><input id="adminFbReplyInput-${f.id}" type="text" value="${String(f.reply || '').replace(/"/g, '&quot;')}" placeholder="Write reply..." class="flex-1 px-2.5 py-1.5 rounded-lg bg-black/75 border border-[#16a34a]/30 text-[11px]" /><button type="button" onclick="adminReplyToFeedback('${f.id}')" class="px-3 py-1.5 rounded-lg bg-[#16a34a] text-black font-bold text-[10px]">Reply</button></div></div>`).join('') : `<div class="text-xs opacity-60">No feedback.</div>`;
+      document.getElementById('adminMcqList').innerHTML = (state.mcqs || []).map((m, idx) => {
+        if (editingMcqId === m.id) {
+          return `<div class="p-3 rounded-xl bg-[#052e16]/60 border border-[#4ade80]/60 text-xs space-y-2">
+            <textarea id="editMcqQ-${m.id}" rows="2" class="w-full px-2.5 py-1.5 rounded-lg bg-black/80 border border-[#16a34a]/40 text-xs resize-none">${m.question}</textarea>
+            <div class="grid sm:grid-cols-2 gap-1.5">
+              ${(m.options || []).slice(0, 5).map((opt, oi) => `<input id="editMcqOpt-${m.id}-${oi + 1}" type="text" value="${String(opt).replace(/"/g, '&quot;')}" class="px-2.5 py-1 rounded-lg bg-black/80 border border-[#16a34a]/35 text-[11px]" />`).join('')}
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <select id="editMcqAns-${m.id}" class="px-2.5 py-1 rounded-lg bg-black/80 border border-[#16a34a]/40 text-[11px]">
+                ${[1, 2, 3, 4, 5].map(n => `<option value="${n}" ${Number(m.answer) === n ? 'selected' : ''}>Correct Option: (${n})</option>`).join('')}
+              </select>
+              <div class="flex gap-1.5">
+                <button type="button" onclick="adminCancelEditMcq()" class="px-3 py-1 rounded-lg border border-[#16a34a]/40 text-[#4ade80] font-bold text-[10px]">Cancel</button>
+                <button type="button" onclick="adminSaveEditMcq('${m.id}')" class="px-3 py-1 rounded-lg bg-[#16a34a] text-black font-bold text-[10px]">Save Changes</button>
+              </div>
+            </div>
+          </div>`;
+        }
+        return `<div class="p-2.5 rounded-xl bg-black/50 border border-[#16a34a]/25 text-xs flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <div class="font-bold"><span class="text-[#4ade80]">${idx + 1}.</span> ${m.question}</div>
+            <div class="text-[10px] opacity-70 mt-0.5">Correct Option: (${m.answer})</div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="adminStartEditMcq('${m.id}')" class="px-2 py-0.5 rounded-lg bg-[#052e16] border border-[#4ade80]/40 text-[#4ade80] font-bold text-[10px] hover:bg-[#14532d]">Edit</button>
+            <button type="button" onclick="adminDeleteMcq('${m.id}')" class="text-red-300 font-bold px-1">✕</button>
+          </div>
+        </div>`;
+      }).join('') || `<div class="text-xs opacity-60">No MCQs added yet.</div>`;
+    }
+    function renderLeaderboard() {
+      const stu = getCurrentStudent();
+      const podium = document.getElementById('leaderboardPodium');
+      const list = document.getElementById('leaderboardList');
+      const myRankPill = document.getElementById('myRankPill');
+      if (!list) return;
+      const ranked = [...state.students].filter(s => s.approved).sort((a, b) => b.stars - a.stars);
+      const myIdx = stu ? ranked.findIndex(s => s.id === stu.id) : -1;
+      if (myRankPill) myRankPill.textContent = myIdx >= 0 ? `Your Rank: #${myIdx + 1}` : 'Your Rank: #--';
+      if (podium) {
+        const top = ranked.slice(0, 3);
+        const order = [
+          { s: top[1], rank: 2, h: 'h-20', border: 'border-slate-300/70', bg: 'bg-slate-400/20', badge: 'bg-slate-300 text-black', label: '🥈 2nd', ring: 'border-slate-300' },
+          { s: top[0], rank: 1, h: 'h-28', border: 'border-amber-400/80', bg: 'bg-amber-500/20', badge: 'bg-amber-400 text-black', label: '🥇 1st', ring: 'border-amber-400' },
+          { s: top[2], rank: 3, h: 'h-16', border: 'border-orange-400/70', bg: 'bg-orange-500/20', badge: 'bg-orange-400 text-black', label: '🥉 3rd', ring: 'border-orange-400' }
+        ].filter(item => item.s);
+        podium.innerHTML = order.length ? order.map(item => `
+          <div class="flex flex-col items-center flex-1 max-w-[110px]">
+            <div class="relative mb-1.5">
+              <div class="${item.rank === 1 ? 'w-14 h-14' : 'w-11 h-11'} rounded-full overflow-hidden border-2 ${item.ring} bg-black shadow-lg">
+                ${renderAvatarContent(item.s.avatar)}
+              </div>
+              <span class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full text-[9px] font-black whitespace-nowrap ${item.badge}">${item.label}</span>
+            </div>
+            <div class="text-[11px] font-bold text-center truncate w-full mt-1">${item.s.name}</div>
+            <div class="text-[10px] font-bold text-amber-300 mb-1">⭐ ${item.s.stars}</div>
+            <div class="w-full ${item.h} rounded-t-2xl border-t-2 border-x ${item.border} ${item.bg} flex items-start justify-center pt-2 font-black text-lg opacity-90">#${item.rank}</div>
+          </div>
+        `).join('') : '';
+      }
+      list.innerHTML = ranked.map((s, i) => {
+        const rowTier = i === 0 ? 'border-amber-400/60 bg-amber-500/10 text-amber-300' : i === 1 ? 'border-slate-300/60 bg-slate-400/10 text-slate-200' : i === 2 ? 'border-orange-400/60 bg-orange-500/10 text-orange-300' : 'border-[#16a34a]/40 bg-[#052e16]/60 text-[#4ade80]';
+        return `<div class="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-black/50 border ${stu && s.id === stu.id ? 'border-[#4ade80]' : 'border-[#16a34a]/20'} text-xs">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="px-1.5 py-0.5 rounded-md border font-mono font-bold text-[10px] ${rowTier}">#${i + 1}</span>
+            <div class="w-8 h-8 rounded-full overflow-hidden border border-[#16a34a]/40 shrink-0">${renderAvatarContent(s.avatar)}</div>
+            <span class="font-semibold truncate">${s.name}</span>
+          </div>
+          <span class="font-bold text-amber-300 shrink-0">⭐ ${s.stars}</span>
+        </div>`;
+      }).join('');
+    }
+    function addTopicSchedule(e) {
+      e.preventDefault();
+      const stu = getCurrentStudent();
+      const topicEl = document.getElementById('topicInput');
+      const dateEl = document.getElementById('topicDate');
+      if (!stu || !topicEl || !dateEl) return;
+      const topic = topicEl.value.trim();
+      const startDate = dateEl.value;
+      if (!topic || !startDate) return;
+      (stu.schedules = stu.schedules || []).unshift({ id: 's-' + Date.now(), topic, startDate });
+      topicEl.value = '';
+      saveState();
+      renderSchedules();
+      renderCalendar();
+      showToast('Spaced repetition schedule added!');
+    }
+    function deleteSchedule(id) {
+      const stu = getCurrentStudent();
+      if (!stu) return;
+      stu.schedules = (stu.schedules || []).filter(s => s.id !== id);
+      saveState();
+      renderSchedules();
+      renderCalendar();
+      showToast('Schedule removed');
+    }
+    function renderSchedules() {
+      const stu = getCurrentStudent();
+      const wrap = document.getElementById('scheduleList');
+      if (!stu || !wrap) return;
+      const todayStr = new Date().toISOString().slice(0, 10);
+      wrap.innerHTML = (stu.schedules || []).map(s => {
+        const base = new Date(s.startDate + 'T00:00:00');
+        const badges = SRS_OFFSETS.map(o => {
+          const d = new Date(base);
+          d.setDate(d.getDate() + o.days);
+          const ds = d.toISOString().slice(0, 10);
+          const isToday = ds === todayStr;
+          return `<span class="px-1.5 py-0.5 rounded-md border text-[9px] font-bold ${isToday ? 'bg-[#16a34a] text-black border-[#4ade80]' : 'bg-black/60 border-[#16a34a]/25 text-emerald-200/85'}">${o.label}: ${ds.slice(5)}</span>`;
+        }).join('');
+        return `<div class="p-3 rounded-xl bg-black/55 border border-[#16a34a]/25 text-xs space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <strong class="text-[#4ade80] truncate">${s.topic}</strong>
+            <button type="button" onclick="deleteSchedule('${s.id}')" class="text-red-300 font-bold text-[11px] shrink-0">✕</button>
+          </div>
+          <div class="flex flex-wrap gap-1">${badges}</div>
+        </div>`;
+      }).join('') || `<div class="text-xs opacity-60 text-center py-3">No topics scheduled yet. Add one above!</div>`;
+    }
+    function renderMarksChart() {
+      const stu = getCurrentStudent(); const canvas = document.getElementById('marksChart');
+      if (!stu || !canvas || !window.Chart) return;
+      const scores = (stu.marks || []).map(m => m.score), labels = (stu.marks || []).map(m => m.label);
+      const zeroCount = scores.filter(s => Number(s) === 0).length;
+      const warnBanner = document.getElementById('paperWarningBanner');
+      if (warnBanner) warnBanner.classList.toggle('hidden', zeroCount <= 3);
+      const curEl = document.getElementById('statCurrent'), avgEl = document.getElementById('statAvg'), trdEl = document.getElementById('statTrend');
+      if (scores.length) {
+        const cur = scores[scores.length - 1], avg = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length), diff = scores.length > 1 ? cur - scores[scores.length - 2] : 0;
+        curEl.textContent = `${cur}%`; avgEl.textContent = `${avg}%`; trdEl.textContent = diff >= 0 ? `+${diff}%` : `${diff}%`;
+      }
+      if (marksChartInstance) marksChartInstance.destroy();
+      const ctx = canvas.getContext('2d');
+      const isLight = state.theme === 'light';
+      const lineColor = isLight ? '#16a34a' : '#34d399';
+      const fillColor = isLight ? 'rgba(22, 163, 74, 0.12)' : 'rgba(52, 211, 153, 0.14)';
+      const axisColor = isLight ? 'rgba(5, 46, 22, 0.25)' : 'rgba(167, 243, 208, 0.25)';
+      const tickColor = isLight ? '#14532d' : '#a7f3d0';
+      const pointBorder = isLight ? '#ffffff' : '#052e16';
+
+      marksChartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{
+            label: 'Paper Marks (%)',
+            data: scores,
+            borderColor: lineColor,
+            backgroundColor: fillColor,
+            borderWidth: 3.2,
+            tension: 0,
+            fill: false,
+            pointRadius: 5.5,
+            pointHoverRadius: 7.5,
+            pointBackgroundColor: lineColor,
+            pointBorderColor: pointBorder,
+            pointBorderWidth: 2
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: isLight ? '#052e16' : '#022c22',
+              titleColor: '#ecfdf5',
+              bodyColor: '#86efac',
+              borderColor: lineColor,
+              borderWidth: 1,
+              padding: 10,
+              displayColors: false
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              border: { display: true, color: axisColor, width: 1.5 },
+              ticks: { color: tickColor, padding: 8, font: { weight: '600', size: 11 } }
+            },
+            y: {
+              min: 0,
+              max: 100,
+              grid: { display: false },
+              border: { display: true, color: axisColor, width: 1.5 },
+              ticks: {
+                stepSize: 20,
+                color: tickColor,
+                padding: 8,
+                font: { weight: '600', size: 11 },
+                callback: v => `${v}%`
+              }
+            }
+          }
+        }
+      });
+    }
+    function changeMonth(delta) { const cur = new Date(state.calendarMonth || Date.now()); cur.setMonth(cur.getMonth() + delta); state.calendarMonth = cur.toISOString(); saveState(); renderCalendar(); }
+    function renderCalendar() {
+      const stu = getCurrentStudent(); const grid = document.getElementById('calendarGrid'); const label = document.getElementById('calendarMonthLabel');
+      if (!grid || !label) return;
+      const ref = new Date(state.calendarMonth || Date.now()), year = ref.getFullYear(), month = ref.getMonth();
+      label.textContent = ref.toLocaleDateString(state.lang === 'si' ? 'si-LK' : 'en-US', { month: 'long', year: 'numeric' });
+      const firstDay = new Date(year, month, 1).getDay(), daysInMonth = new Date(year, month + 1, 0).getDate(), todayStr = new Date().toISOString().slice(0, 10);
+      const dueMap = {};
+      if (stu) stu.schedules.forEach(s => {
+        const base = new Date(s.startDate + 'T00:00:00');
+        SRS_OFFSETS.forEach(o => { const d = new Date(base); d.setDate(d.getDate() + o.days); const k = d.toISOString().slice(0, 10); (dueMap[k] = dueMap[k] || []).push(`${s.topic} (${o.label})`); });
+      });
+      let html = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => `<div class="text-[10px] font-bold text-center text-[#4ade80] py-1">${d}</div>`).join('');
+      for (let i = 0; i < firstDay; i++) html += `<div class="h-16 rounded-xl bg-black/20"></div>`;
+      for (let day = 1; day <= daysInMonth; day++) {
+        const ds = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`, items = dueMap[ds] || [];
+        html += `<div class="h-16 rounded-xl p-1.5 border text-[10px] flex flex-col justify-between overflow-hidden ${ds === todayStr ? 'bg-[#14532d]/60 border-[#4ade80]' : 'bg-black/45 border-[#16a34a]/20'}">
+          <span class="font-bold">${day}</span>
+          ${items.length ? `<span class="px-1 py-0.5 rounded bg-[#16a34a]/30 text-[#86efac] truncate font-semibold">${items[0]}</span>` : ''}
+        </div>`;
+      }
+      grid.innerHTML = html;
+    }
+    function addTimetableClass(e) {
+      e.preventDefault(); const stu = getCurrentStudent(); if (!stu) return;
+      const day = Number(document.getElementById('ttDay').value), time = document.getElementById('ttTime').value.trim(), label = document.getElementById('ttLabel').value.trim();
+      if (!time || !label) return;
+      (stu.timetable = stu.timetable || []).push({ day, time, label });
+      saveState(); e.target.reset(); renderTimetable(); showToast('Class added!');
+    }
+    function removeTimetableClass(idx) { const stu = getCurrentStudent(); if (!stu) return; stu.timetable.splice(idx, 1); saveState(); renderTimetable(); }
+    function renderTimetable() {
+      const stu = getCurrentStudent(); const wrap = document.getElementById('timetableList'); if (!stu || !wrap) return;
+      const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      wrap.innerHTML = (stu.timetable || []).map((item, i) => `<span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#052e16]/80 border border-[#16a34a]/35 text-xs font-semibold"><strong class="text-[#4ade80]">${days[item.day]}</strong><span>${item.time}</span><span>${item.label}</span><button type="button" onclick="removeTimetableClass(${i})" class="text-red-300 font-bold">✕</button></span>`).join('') || `<span class="text-xs opacity-60">No classes scheduled.</span>`;
+    }
+    function sendDailyTaskReminder() { checkAllReminders(true); }
+    function checkAllReminders(forceShow = false) {
+      const stu = getCurrentStudent(); if (!stu) return;
+      const pending = state.dailyTasks.filter(t => !getStudentTaskClaim(stu.id, t.id).claimed).length;
+      if (pending > 0 || forceShow) showToast(pending > 0 ? `🔔 ${pending} daily task(s) left!` : 'All caught up for today! 🎉');
+    }
+
+    // --- AI PROOF VERIFIER ---
+    function openAiProofModalForTask(taskId) { aiProofTasks = state.dailyTasks.filter(t => t.id === taskId); openAiProofModal(); }
+    function submitTasksDone() {
+      const stu = getCurrentStudent(); if (!stu) return;
+      aiProofTasks = state.dailyTasks.filter(t => !getStudentTaskClaim(stu.id, t.id).claimed);
+      if (!aiProofTasks.length) return showToast('All tasks already claimed!');
+      openAiProofModal();
+    }
+    function openAiProofModal() {
+      const modal = document.getElementById('aiProofModal'), list = document.getElementById('aiSelectedTasksList'), resBox = document.getElementById('aiResponseBox');
+      list.innerHTML = aiProofTasks.map(t => `<li>${t.title} (+1 ⭐)</li>`).join('');
+      resBox.classList.add('hidden');
+      modal.classList.remove('hidden'); modal.classList.add('flex');
+    }
+    function closeAiProofModal() { const modal = document.getElementById('aiProofModal'); modal.classList.add('hidden'); modal.classList.remove('flex'); }
+    function handleAiProofFileSelect(e) {
+      const file = e.target.files?.[0]; if (!file) return;
+      const r = new FileReader();
+      r.onload = () => {
+        aiProofImageData = r.result;
+        document.getElementById('aiProofPreviewImg').src = aiProofImageData;
+        document.getElementById('aiProofPreviewWrap').classList.remove('hidden');
+        document.getElementById('aiProofFileLabel').textContent = `📷 ${file.name}`;
+      };
+      r.readAsDataURL(file);
+    }
+    function clearAiProofImage() {
+      aiProofImageData = '';
+      document.getElementById('aiProofFile').value = '';
+      document.getElementById('aiProofPreviewWrap').classList.add('hidden');
+      document.getElementById('aiProofFileLabel').textContent = '📷 Choose Proof Image (Required)';
+    }
+    async function submitProofToAiBot(e) {
+      e.preventDefault();
+      const stu = getCurrentStudent(), resBox = document.getElementById('aiResponseBox'), btn = document.getElementById('aiVerifyBtn');
+      if (!stu || !resBox) return;
+      if (!aiProofImageData) {
+        resBox.className = 'p-3.5 rounded-2xl text-xs space-y-1 border bg-red-950/70 border-red-500/50 text-red-200';
+        resBox.innerHTML = '<strong>🤖 Rejected:</strong> Please upload a proof photo of your completed work.';
+        resBox.classList.remove('hidden');
+        return;
+      }
+      const apiKey = (document.getElementById('geminiApiKeyInput')?.value || localStorage.getItem('biodays_gemini_key') || '').trim();
+      if (!apiKey) {
+        resBox.className = 'p-3.5 rounded-2xl text-xs space-y-1 border bg-red-950/70 border-red-500/50 text-red-200';
+        resBox.innerHTML = '<strong>🤖 Error:</strong> Gemini API Key is not configured yet.';
+        resBox.classList.remove('hidden');
+        return;
+      }
+      btn.disabled = true;
+      const taskDetails = aiProofTasks.map(t => `- Task: "${t.title}"${t.aiRule ? ` | Admin Check Rule: "${t.aiRule}"` : ''}`).join('\n');
+      let approved = false, reason = 'Could not verify the photo.';
+      try {
+        const [meta, b64] = aiProofImageData.split(',');
+        const mimeType = (meta.match(/data:(.*);base64/) || [])[1] || 'image/jpeg';
+        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{
+              parts: [
+                { text: `You are a strict Sri Lankan A/L Biology AI verifier bot who understands Sinhala and English. Examine the uploaded student proof photo carefully against the assigned task(s) and the Admin's check rules:\n${taskDetails}\n\nApprove ONLY if the photo genuinely matches the task and satisfies the Admin's check rule. If the image is blank, unrelated, or missing the required work, reject it. Reply strictly in JSON: {"approved": boolean, "confidence": number, "reason": "short sentence in Sinhala or English"}` },
+                { inlineData: { mimeType, data: b64 } }
+              ]
+            }],
+            generationConfig: { responseMimeType: 'application/json' }
+          })
+        });
+        const data = await resp.json();
+        const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (txt) {
+          const parsed = JSON.parse(txt);
+          approved = Boolean(parsed.approved);
+          reason = `${parsed.reason || 'AI review complete'} (${parsed.confidence ?? 90}% match)`;
+        }
+      } catch (err) {
+        reason = `Verification failed: ${err?.message || 'Check API key / internet'}`;
+      }
+      btn.disabled = false;
+      if (!approved) {
+        resBox.className = 'p-3.5 rounded-2xl text-xs space-y-1 border bg-red-950/70 border-red-500/50 text-red-200';
+        resBox.innerHTML = `<strong>🤖 Not Approved:</strong> ${reason}`;
+        resBox.classList.remove('hidden');
+        return;
+      }
+      let earned = 0;
+      aiProofTasks.forEach(t => {
+        if (!getStudentTaskClaim(stu.id, t.id).claimed) {
+          setStudentTaskClaim(stu.id, t.id, { done: true, claimed: true });
+          stu.stars += 1; earned += 1;
+        }
+      });
+      const unlockedSchemes = aiProofTasks.filter(t => t.markingScheme && t.markingScheme.dataUrl);
+      const schemeBtnsHtml = unlockedSchemes.length
+        ? `<div class="flex flex-wrap gap-1.5 pt-2">${unlockedSchemes.map(t => `<button type="button" onclick="openMarkingSchemeModal('${t.id}')" class="px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-400/60 text-amber-300 font-bold text-[11px] hover:bg-amber-500/30 transition">📄 View Marking Scheme${unlockedSchemes.length > 1 ? `: ${t.title}` : ''}</button>`).join('')}</div>`
+        : '';
+      saveState(); clearAiProofImage(); renderDashboard();
+      resBox.className = 'p-3.5 rounded-2xl text-xs space-y-1 border bg-[#052e16]/90 border-[#4ade80]/60 text-emerald-100';
+      resBox.innerHTML = `<strong>🤖 Approved:</strong> ${reason}. +${earned} ⭐ added!${schemeBtnsHtml}`;
+      resBox.classList.remove('hidden');
+      showToast(`🤖 AI Approved! +${earned} ⭐`);
+    }
+
+    // --- MESSAGING & ADMIN ---
+    function openAskAdminModal() { renderStudentMessages(); const m = document.getElementById('askAdminModal'); m.classList.remove('hidden'); m.classList.add('flex'); }
+    function closeAskAdminModal() { const m = document.getElementById('askAdminModal'); m.classList.add('hidden'); m.classList.remove('flex'); }
+    function openFeedbackModal() { renderStudentFeedbacks(); const m = document.getElementById('feedbackModal'); m.classList.remove('hidden'); m.classList.add('flex'); }
+    function closeFeedbackModal() { const m = document.getElementById('feedbackModal'); m.classList.add('hidden'); m.classList.remove('flex'); }
+    function sendStudentMessage(e) {
+      e.preventDefault(); const stu = getCurrentStudent(), input = document.getElementById('studentMsgInput'); if (!stu || !input) return;
+      (state.messages = state.messages || []).unshift({ id: 'msg-' + Date.now(), studentId: stu.id, studentName: stu.name, text: input.value.trim(), reply: '', createdAt: new Date().toLocaleString() });
+      input.value = ''; saveState(); renderStudentMessages(); renderAdmin(); showToast('Question sent!');
+    }
+    function renderStudentMessages() {
+      const stu = getCurrentStudent(), wrap = document.getElementById('studentMessagesList'); if (!stu || !wrap) return;
+      const mine = (state.messages || []).filter(m => m.studentId === stu.id);
+      wrap.innerHTML = mine.length ? mine.map(m => `<div class="p-3 rounded-xl bg-black/55 border border-[#16a34a]/25 text-xs space-y-1.5"><div class="flex justify-between opacity-65 text-[10px]"><span>You</span><span>${m.createdAt}</span></div><p>${m.text}</p>${m.reply ? `<div class="p-2 rounded-lg bg-[#052e16]/80 border border-[#4ade80]/30 text-[#86efac]"><strong>Dr. Doom:</strong> ${m.reply}</div>` : ''}</div>`).join('') : `<div class="text-xs opacity-60 text-center py-3">No questions yet.</div>`;
+    }
+    function sendStudentFeedback(e) {
+      e.preventDefault(); const stu = getCurrentStudent(), input = document.getElementById('studentFeedbackInput'), typeEl = document.getElementById('studentFeedbackType'); if (!stu || !input) return;
+      (state.feedbacks = state.feedbacks || []).unshift({ id: 'fb-' + Date.now(), studentId: stu.id, studentName: stu.name, type: typeEl?.value || 'Other', text: input.value.trim(), reply: '', createdAt: new Date().toLocaleString() });
+      input.value = ''; saveState(); renderStudentFeedbacks(); renderAdmin(); showToast('Feedback submitted!');
+    }
+    function renderStudentFeedbacks() {
+      const stu = getCurrentStudent(), wrap = document.getElementById('studentFeedbackList'); if (!stu || !wrap) return;
+      const mine = (state.feedbacks || []).filter(f => f.studentId === stu.id);
+      wrap.innerHTML = mine.length ? mine.map(f => `<div class="p-3 rounded-xl bg-black/55 border border-[#16a34a]/25 text-xs space-y-1.5"><div class="flex justify-between opacity-65 text-[10px]"><span>${f.type}</span><span>${f.createdAt}</span></div><p>${f.text}</p>${f.reply ? `<div class="p-2 rounded-lg bg-[#052e16]/80 border border-[#4ade80]/30 text-[#86efac]"><strong>Dr. Doom:</strong> ${f.reply}</div>` : ''}</div>`).join('') : `<div class="text-xs opacity-60 text-center py-3">No feedback yet.</div>`;
+    }
+    function adminReplyToMessage(id) { const msg = (state.messages || []).find(m => m.id === id); const input = document.getElementById(`adminReplyInput-${id}`); if (msg && input) { msg.reply = input.value.trim(); saveState(); renderStudentMessages(); renderAdmin(); showToast('Reply saved!'); } }
+    function adminReplyToFeedback(id) { const fb = (state.feedbacks || []).find(f => f.id === id); const input = document.getElementById(`adminFbReplyInput-${id}`); if (fb && input) { fb.reply = input.value.trim(); saveState(); renderStudentFeedbacks(); renderAdmin(); showToast('Reply saved!'); } }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      applyThemeAndLang();
+      renderSignupAvatars();
+      updateCountdown();
+      renderAll();
+      triggerIntro();
+      const savedKey = localStorage.getItem('biodays_gemini_key');
+      const keyInput = document.getElementById('geminiApiKeyInput');
+      if (savedKey && keyInput) keyInput.value = savedKey;
+    });
+  </script>
+</body>
+</html>
